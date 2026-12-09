@@ -1,0 +1,416 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id          String      @id @default(uuid())
+  name        String
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  admins      Admin[]
+  students    Student[]
+  assessments Assessment[]
+}
+
+model Admin {
+  id            String      @id @default(uuid())
+  organizationId String
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  email         String      @unique
+  passwordHash  String
+  name          String
+  role          Role        @default(EXAM_ADMIN)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  auditLogs     AuditLog[]
+
+  @@index([organizationId])
+}
+
+model Student {
+  id            String      @id @default(uuid())
+  organizationId String
+  organization  Organization @relation(fields: [organizationId], references: [id])
+  rollNumber    String
+  email         String?
+  name          String
+  branch        String?
+  section       String?
+  graduationYear Int?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  attempts      Attempt[]
+  profile       StudentProfile?
+  candidateAssignments CandidateAssignment[]
+
+  @@unique([organizationId, rollNumber])
+  @@index([organizationId])
+}
+
+model StudentProfile {
+  id           String   @id @default(uuid())
+  studentId    String   @unique
+  student      Student  @relation(fields: [studentId], references: [id])
+  passwordHash String
+  isActive     Boolean  @default(true)
+  lastLogin    DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([studentId])
+}
+
+model Assessment {
+  id          String         @id @default(uuid())
+  organizationId String
+  organization Organization   @relation(fields: [organizationId], references: [id])
+  title       String
+  description String?
+  duration    Int
+  totalMarks  Int
+  questionsPerStudent Int?
+  shuffleQuestions Boolean @default(true)
+  shuffleOptions   Boolean @default(true)
+  status      AssessmentStatus @default(DRAFT)
+  scheduledStart DateTime?
+  scheduledEnd   DateTime?
+  publishedAt  DateTime?
+  createdBy   String
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  sections    AssessmentSection[]
+  questions   AssessmentQuestion[]
+  attempts    Attempt[]
+  candidateAssignments CandidateAssignment[]
+  announcements Announcement[]
+
+  @@index([organizationId, status])
+  @@index([scheduledStart])
+}
+
+model AssessmentSection {
+  id          String     @id @default(uuid())
+  assessmentId String
+  assessment  Assessment @relation(fields: [assessmentId], references: [id])
+  title       String
+  description String?
+  duration    Int
+  totalMarks  Int
+  order       Int
+  questions   SectionQuestion[]
+
+  @@index([assessmentId])
+}
+
+model Question {
+  id          String          @id @default(uuid())
+  type        QuestionType
+  title       String
+  description String?
+  categoryId  String?
+  topic       String?
+  difficulty  Difficulty
+  marks       Int
+  negativeMarks Int @default(0)
+  explanation String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  options     QuestionOption[]
+  testCases   TestCase[]
+  assessments AssessmentQuestion[]
+  sections    SectionQuestion[]
+  answers     Answer[]
+  codeSubmissions CodeSubmission[]
+
+  @@index([categoryId])
+}
+
+model QuestionOption {
+  id        String @id @default(uuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id])
+  text      String
+  isCorrect Boolean @default(false)
+  order     Int
+
+  @@index([questionId])
+}
+
+model TestCase {
+  id          String @id @default(uuid())
+  questionId   String
+  question     Question @relation(fields: [questionId], references: [id])
+  input        String?
+  expectedOutput String?
+  points       Int @default(1)
+  isHidden     Boolean @default(false)
+
+  @@index([questionId])
+}
+
+model AssessmentQuestion {
+  id          String @id @default(uuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id])
+  questionId   String
+  question     Question @relation(fields: [questionId], references: [id])
+  order        Int
+  marks        Int
+  negativeMarks Int @default(0)
+
+  @@index([assessmentId])
+  @@unique([assessmentId, questionId])
+}
+
+model SectionQuestion {
+  id             String @id @default(uuid())
+  sectionId      String
+  section        AssessmentSection @relation(fields: [sectionId], references: [id])
+  questionId     String
+  question       Question @relation(fields: [questionId], references: [id])
+  order          Int
+  marks          Int
+  negativeMarks  Int @default(0)
+
+  @@index([sectionId])
+  @@unique([sectionId, questionId])
+}
+
+model Attempt {
+  id           String @id @default(uuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id])
+  studentId    String
+  student      Student @relation(fields: [studentId], references: [id])
+  startedAt    DateTime?
+  submittedAt  DateTime?
+  endedAt      DateTime?
+  timeRemaining Int @default(0)
+  status       AttemptStatus @default(NOT_STARTED)
+  score        Int @default(0)
+  percentage   Float @default(0)
+  isFinalized  Boolean @default(false)
+  assignedQuestionIds String?
+  visitedQuestionIds  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  answers      Answer[]
+  codeSubmissions CodeSubmission[]
+  result       Result?
+  proctoringEvents ProctoringEvent[]
+
+  @@index([assessmentId, studentId])
+  @@index([status])
+}
+
+model Answer {
+  id        String @id @default(uuid())
+  attemptId String
+  attempt   Attempt @relation(fields: [attemptId], references: [id])
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id])
+  selectedOptionId String?
+  answerText    String?
+  markedForReview Boolean @default(false)
+  savedAt     DateTime @default(now())
+  version     Int @default(1)
+
+  @@index([attemptId, questionId])
+  @@unique([attemptId, questionId, version])
+}
+
+model CodeSubmission {
+  id           String @id @default(uuid())
+  attemptId    String
+  attempt      Attempt @relation(fields: [attemptId], references: [id])
+  questionId   String
+  question     Question @relation(fields: [questionId], references: [id])
+  code         String
+  language     String
+  submittedAt  DateTime @default(now())
+  executionJobId String?
+  score        Int @default(0)
+  passedTests  Int @default(0)
+  totalTests   Int @default(0)
+  memoryUsed   Int?
+  timeTaken    Float?
+  status       CodeSubmissionStatus @default(PENDING)
+  executionJobs ExecutionJob[]
+
+  @@index([attemptId])
+  @@index([questionId])
+}
+
+model ExecutionJob {
+  id           String @id @default(uuid())
+  codeSubmissionId String
+  codeSubmission CodeSubmission @relation(fields: [codeSubmissionId], references: [id])
+  executionId  String?
+  status       String
+  stdout       String?
+  stderr       String?
+  exitCode     Int?
+  cpuTime      Float?
+  memory       Int?
+  createdAt    DateTime @default(now())
+  completedAt  DateTime?
+
+  @@index([codeSubmissionId])
+}
+
+model Result {
+  id          String @id @default(uuid())
+  attemptId   String @unique
+  attempt     Attempt @relation(fields: [attemptId], references: [id])
+  rawScore    Int
+  percentage  Float
+  qualified   Boolean @default(false)
+  rank        Int?
+  sectionScores SectionResult[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([attemptId])
+  @@index([rank])
+}
+
+model SectionResult {
+  id         String @id @default(uuid())
+  resultId   String
+  result     Result @relation(fields: [resultId], references: [id])
+  sectionId  String
+  score      Int
+  percentage Float
+  order      Int
+
+  @@index([resultId])
+}
+
+model AuditLog {
+  id          String @id @default(uuid())
+  adminId     String
+  admin       Admin @relation(fields: [adminId], references: [id])
+  action      String
+  resourceType String
+  resourceId  String?
+  details     String?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([adminId])
+  @@index([createdAt])
+}
+
+model ProctoringEvent {
+  id         String @id @default(uuid())
+  attemptId  String
+  attempt    Attempt @relation(fields: [attemptId], references: [id])
+  eventType  ProctoringEventType
+  metadata   String?
+  createdAt  DateTime @default(now())
+
+  @@index([attemptId])
+  @@index([createdAt])
+}
+
+model CandidateAssignment {
+  id            String @id @default(uuid())
+  assessmentId  String
+  assessment    Assessment @relation(fields: [assessmentId], references: [id])
+  studentId     String
+  student       Student @relation(fields: [studentId], references: [id])
+  assignedAt    DateTime @default(now())
+  isActive      Boolean @default(true)
+
+  @@unique([assessmentId, studentId])
+  @@index([assessmentId])
+  @@index([studentId])
+}
+
+model Announcement {
+  id           String @id @default(uuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id])
+  title        String
+  message      String
+  visibility   AnnouncementVisibility @default(ALL)
+  scheduledAt  DateTime?
+  expiresAt    DateTime?
+  createdBy    String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([assessmentId])
+}
+
+enum Role {
+  SUPER_ADMIN
+  EXAM_ADMIN
+}
+
+enum AssessmentStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  LIVE
+  ENDED
+  EVALUATING
+  RESULTS_PUBLISHED
+  ARCHIVED
+}
+
+enum AttemptStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  SUBMITTED
+  EVALUATING
+  COMPLETED
+  FINALIZED
+  INVALIDATED
+}
+
+enum CodeSubmissionStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  TIME_LIMIT_EXCEEDED
+  MEMORY_LIMIT_EXCEEDED
+}
+
+enum ProctoringEventType {
+  TAB_SWITCH
+  WINDOW_BLUR
+  FULLSCREEN_EXIT
+  COPY_PASTE
+  MULTIPLE_SESSION
+  SUSPICIOUS_ACTIVITY
+}
+
+enum QuestionType {
+  MCQ_SINGLE
+  MCQ_MULTIPLE
+  TRUE_FALSE
+  NUMERICAL
+  SHORT_ANSWER
+  PROGRAMMING
+  SQL
+  DEBUGGING
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum AnnouncementVisibility {
+  ALL
+  SPECIFIC_SECTIONS
+}
