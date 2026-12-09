@@ -1,0 +1,63 @@
+# Dependencies
+node_modules/
+.npm
+.pnpm-store
+
+# Build output
+.next/
+.out/
+dist/
+build/
+
+# Production files
+*.local
+*.production
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment files (keep .env.example)
+.env
+.env.*
+!.env.example
+prisma/.env
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Local agent config
+.claude/
+
+# Database
+prisma/dev.db
+prisma/*.sqlite
+
+# Coverage
+coverage/
+*.lcov
+
+# Temporary
+tmp/
+temp/
+.cache/
+
+# Prisma
+prisma/debug/
+
+# Misc
+.gitkeep
