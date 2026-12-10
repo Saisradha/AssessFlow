@@ -1,10 +1,11 @@
+import { readSession } from './session-token'
 import { cookies } from 'next/headers'
 import { NextRequest } from 'next/server'
 import { prisma } from './db'
 
 export async function getServerAdmin() {
   const cookieStore = await cookies()
-  const sessionId = cookieStore.get('admin-session')?.value
+  const sessionId = readSession(cookieStore.get('admin-session')?.value, 'admin')
   if (!sessionId) return null
 
   return prisma.admin.findUnique({
@@ -22,7 +23,7 @@ export async function getServerAdmin() {
 
 export async function getServerStudent() {
   const cookieStore = await cookies()
-  const sessionId = cookieStore.get('student-session')?.value
+  const sessionId = readSession(cookieStore.get('student-session')?.value, 'student')
   if (!sessionId) return null
 
   const student = await prisma.student.findUnique({
@@ -38,7 +39,7 @@ export async function getServerStudent() {
 }
 
 export async function getApiAdmin(request: NextRequest) {
-  const sessionId = request.cookies.get('admin-session')?.value
+  const sessionId = readSession(request.cookies.get('admin-session')?.value, 'admin')
   if (!sessionId) return null
 
   return prisma.admin.findUnique({
@@ -54,7 +55,7 @@ export async function getApiAdmin(request: NextRequest) {
 }
 
 export async function getApiStudent(request: NextRequest) {
-  const sessionId = request.cookies.get('student-session')?.value
+  const sessionId = readSession(request.cookies.get('student-session')?.value, 'student')
   if (!sessionId) return null
 
   const student = await prisma.student.findUnique({

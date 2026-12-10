@@ -1,3 +1,4 @@
+import { issueSession } from '@/lib/session-token'
 import { NextRequest, NextResponse } from 'next/server'
 import crypto from 'node:crypto'
 import { prisma } from '@/lib/db'
@@ -7,7 +8,7 @@ export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
   const origin = request.nextUrl.origin
-  const returnTo = request.cookies.get('google-oauth-return')?.value || '/auth/signin'
+  const returnTo = request.cookies.get('google-oauth-return')?.value || '/auth/admin-signin'
   const expectedState = request.cookies.get('google-oauth-state')?.value
 
   const code = request.nextUrl.searchParams.get('code')
@@ -66,28 +67,12 @@ export async function GET(request: NextRequest) {
     let admin = await prisma.admin.findUnique({ where: { email } })
 
     if (!admin) {
-      let org = await prisma.organization.findFirst()
-      if (!org) {
-        org = await prisma.organization.create({
-          data: { name: 'AssessFlow Organization' },
-        })
-      }
-      const randomSecret = crypto.randomBytes(24).toString('hex')
-      const passwordHash = await hashPassword(randomSecret)
-      admin = await prisma.admin.create({
-        data: {
-          organizationId: org.id,
-          email,
-          name,
-          passwordHash,
-          role: 'EXAM_ADMIN',
-        },
-      })
+      return NextResponse.redirect(new URL(returnTo + '?googleError=admin_account_required', origin))
     }
 
     const response = NextResponse.redirect(new URL('/admin/dashboard', origin))
     const isHttps = request.nextUrl.protocol === 'https:'
-    response.cookies.set('admin-session', admin.id, {
+    response.cookies.set('admin-session', issueSession('admin', admin.id), {
       httpOnly: true,
       secure: isHttps,
       sameSite: 'lax',

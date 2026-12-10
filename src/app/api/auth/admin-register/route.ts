@@ -1,3 +1,5 @@
+import { getApiAdmin } from '@/lib/session'
+import { issueSession } from '@/lib/session-token'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { hashPassword } from '@/lib/auth'
@@ -24,7 +26,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'An admin account with this email already exists' }, { status: 409 })
     }
 
-    let org = await prisma.organization.findFirst()
+    const issuer = await getApiAdmin(request)
+    if (!issuer && (await prisma.admin.count() > 0 || (process.env.NODE_ENV === 'production' && (!process.env.ADMIN_BOOTSTRAP_TOKEN || body.bootstrapToken !== process.env.ADMIN_BOOTSTRAP_TOKEN)))) {
+      return NextResponse.json({error: 'An existing administrator must create this account.'}, {status: 403})
+    }
+    let org = issuer ? await prisma.organization.findUnique({where: {id: issuer.organizationId}}) : await prisma.organization.findFirst()
     if (!org) {
       org = await prisma.organization.create({
         data: { name: 'AssessFlow Organization' },
@@ -54,7 +60,7 @@ export async function POST(request: NextRequest) {
     // Only auto-login if the caller requested it (default true for self-signup; false when admin creates another admin)
     if (body.autoSignIn !== false) {
       const isHttps = request.nextUrl.protocol === 'https:'
-      response.cookies.set('admin-session', admin.id, {
+      response.cookies.set('admin-session', issueSession('admin', admin.id), {
         httpOnly: true,
         secure: isHttps,
         sameSite: 'lax',

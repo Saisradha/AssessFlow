@@ -1,3 +1,4 @@
+import { issueSession } from '@/lib/session-token'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { verifyPassword } from '@/lib/auth'
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
     })
 
     const isHttps = request.nextUrl.protocol === 'https:'
-    response.cookies.set('admin-session', admin.id, {
+    response.cookies.set('admin-session', issueSession('admin', admin.id), {
       httpOnly: true,
       secure: isHttps,
       sameSite: 'lax',

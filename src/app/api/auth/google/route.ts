@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic'
 export async function GET(request: NextRequest) {
   const clientId = process.env.GOOGLE_CLIENT_ID?.trim()
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim()
-  const returnTo = request.nextUrl.searchParams.get('from') === 'admin' ? '/auth/admin-signin' : '/auth/signin'
+  const returnTo = '/auth/admin-signin'
 
   if (!clientId || !clientSecret) {
     return NextResponse.redirect(new URL(`${returnTo}?googleError=not_configured`, request.nextUrl.origin))

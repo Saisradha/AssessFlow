@@ -1,3 +1,4 @@
+import { issueSession } from '@/lib/session-token'
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateStudent, authenticateAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/db'
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
       })
 
       const isHttps = request.nextUrl.protocol === 'https:'
-      response.cookies.set('student-session', result.studentId!, {
+      response.cookies.set('student-session', issueSession('student', result.studentId!), {
         httpOnly: true,
         secure: isHttps,
         sameSite: 'lax',
@@ -74,7 +75,7 @@ export async function POST(request: NextRequest) {
       })
 
       const isHttps = request.nextUrl.protocol === 'https:'
-      response.cookies.set('admin-session', result.adminId!, {
+      response.cookies.set('admin-session', issueSession('admin', result.adminId!), {
         httpOnly: true,
         secure: isHttps,
         sameSite: 'lax',

@@ -1,8 +1,9 @@
+import { readSession } from './session-token'
 import { NextRequest } from 'next/server'
 import { prisma } from './db'
 
 export async function authenticateStudent(request: NextRequest) {
-  const session = request.cookies.get('student-session')?.value
+  const session = readSession(request.cookies.get('student-session')?.value, 'student')
 
   if (!session) return null
 
@@ -25,7 +26,7 @@ export async function authenticateStudent(request: NextRequest) {
 }
 
 export async function authenticateAdmin(request: NextRequest) {
-  const session = request.cookies.get('admin-session')?.value
+  const session = readSession(request.cookies.get('admin-session')?.value, 'admin')
 
   if (!session) return null
 
