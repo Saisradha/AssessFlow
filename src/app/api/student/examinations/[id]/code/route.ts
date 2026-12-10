@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getApiStudent } from '@/lib/session'
-import { evaluateJavaScriptLocally } from '@/lib/evaluation'
+import { runSandboxCases } from '@/lib/sandbox-runner'
+import { runCase } from '@/lib/code-runner'
+export const maxDuration = 60
 
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +29,7 @@ export async function POST(
     const [attempt, assessmentQuestion] = await Promise.all([
       prisma.attempt.findFirst({
         where: { assessmentId: id, studentId: student.id, status: 'IN_PROGRESS' },
-        select: { id: true },
+        select: { id: true, assignedQuestionIds: true, startedAt:true, assessment:{select:{status:true,duration:true}} },
       }),
       prisma.assessmentQuestion.findUnique({
         where: { assessmentId_questionId: { assessmentId: id, questionId } },
@@ -47,46 +49,30 @@ export async function POST(
       return NextResponse.json({ error: 'Question not part of assessment' }, { status: 404 })
     }
 
-    const testCases = assessmentQuestion.question.testCases
-    let passedTests = 0
-    const totalTests = testCases.length
-    let score = 0
-    let sampleDetails: Array<{
-      testCaseId: string
-      passed: boolean
-      input: string | null
-      expectedOutput: string | null
-      actualOutput: string
-      error?: string
-    }> = []
-    let note: string | undefined
-
-    if (language === 'javascript') {
-      const evalResult = evaluateJavaScriptLocally(code, testCases)
-      passedTests = evalResult.passedTests
-      const totalTcPoints = evalResult.totalPoints
-      score =
-        totalTcPoints > 0
-          ? Math.round((evalResult.earnedPoints / totalTcPoints) * assessmentQuestion.marks)
-          : passedTests > 0
-            ? assessmentQuestion.marks
-            : 0
-
-      // Only expose visible sample test cases to the student during the exam (no hidden cases, no scores)
-      sampleDetails = evalResult.details
-        .filter((d) => !d.isHidden)
-        .map(({ testCaseId, passed, input, expectedOutput, actualOutput, error }) => ({
-          testCaseId,
-          passed,
-          input,
-          expectedOutput,
-          actualOutput,
-          error,
-        }))
-    } else {
-      note = `Code saved in ${language}. Automated sample test runner evaluates JavaScript; other languages are stored for evaluation.`
+    const testCases = assessmentQuestion.question.testCases.sort((a,b)=>Number(a.isHidden)-Number(b.isHidden))
+    if (!['javascript','python','java','c','cpp','csharp'].includes(language) || code.length > 32000 || !testCases.length ||
+        !attempt.startedAt || attempt.assessment.status !== 'LIVE' || Date.now() >= attempt.startedAt.getTime() + attempt.assessment.duration * 60000 ||
+        (attempt.assignedQuestionIds && !JSON.parse(attempt.assignedQuestionIds).includes(questionId))) {
+      return NextResponse.json({error:'Unavailable question, language, or test cases.'}, {status:400})
     }
-
+    const inputs = testCases.map(tc=>tc.input ?? '')
+    const snapshotId = process.env.COMPILER_SNAPSHOT_ID
+    const outputs = snapshotId ? await runSandboxCases(snapshotId,language,code,inputs)
+      : await Promise.all(inputs.map(input=>runCase(language,code,input)))
+    const details = testCases.map((tc,index) => {
+      const result = outputs[index]
+      return {testCaseId:tc.id, input:tc.input, expectedOutput:tc.expectedOutput,
+        passed:!result.error && result.actualOutput === (tc.expectedOutput ?? '').trim(),
+        ...result, points:tc.points, isHidden:tc.isHidden}
+    })
+    const passedTests = details.filter(d => d.passed).length
+    const totalTests = details.length
+    const possible = details.reduce((sum,d) => sum+d.points,0)
+    const earned = details.reduce((sum,d) => sum+(d.passed ? d.points : 0),0)
+    const score = possible ? Math.round(earned * assessmentQuestion.marks / possible) : 0
+    const sampleDetails = details.filter(d => !d.isHidden)
+    const stillOpen = await prisma.attempt.findFirst({where:{id:attempt.id,status:'IN_PROGRESS'}})
+    if (!stillOpen) return NextResponse.json({error:'Exam has ended'}, {status:409})
     await Promise.all([
       prisma.codeSubmission.create({
         data: {
@@ -97,7 +83,7 @@ export async function POST(
           score,
           passedTests,
           totalTests,
-          status: language === 'javascript' ? 'COMPLETED' : 'PENDING',
+          status: 'COMPLETED',
         },
       }),
       prisma.attempt.update({
@@ -115,10 +101,10 @@ export async function POST(
       samplePassed,
       sampleTotal,
       sampleDetails,
-      note,
+
     })
   } catch (error) {
     console.error('Code execution error:', error)
-    return NextResponse.json({ error: 'Code evaluation failed' }, { status: 500 })
+    return NextResponse.json({ error: 'The compiler service is busy. Your code draft is preserved. Please run it again.' }, { status: 503 })
   }
 }

@@ -8,8 +8,7 @@ type ToastProps = {
   variant?: 'default' | 'destructive'
 }
 
-export function useToast() {
-  const toast = ({ title, description, variant }: ToastProps) => {
+const toast = ({ title, description, variant }: ToastProps) => {
     if (variant === 'destructive') {
       sonnerToast.error(title, { description })
     } else {
@@ -17,6 +16,7 @@ export function useToast() {
     }
   }
 
+export function useToast() {
   return { toast }
 }
 

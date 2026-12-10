@@ -1,5 +1,6 @@
 'use client'
 
+import { ExamProctor } from '@/components/exam-proctor'
 import { memo, useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -68,6 +69,7 @@ interface ExamPayload {
     duration: number
     totalMarks: number
     status: string
+    questionCount: number
     questions: ExamQuestion[]
     announcements: AnnouncementItem[]
   }
@@ -133,6 +135,8 @@ const STARTER_TEMPLATES: Record<string, string> = {
   javascript: `function solve(input) {\n  // Parse the input string and return the exact output\n  \n}\n`,
   python: `def solve(input_str):\n    # Parse input_str and return the output\n    pass\n`,
   java: `import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Write your solution here\n    }\n}\n`,
+  c: "#include <stdio.h>\nint main(void) {\n    return 0;\n}\n",
+  csharp: "using System;\nclass Program { static void Main() { } }\n",
   cpp: `#include <iostream>\nusing namespace std;\n\nint main() {\n    // Write your solution here\n    return 0;\n}\n`,
 }
 
@@ -183,13 +187,15 @@ export default function StudentExaminationPage() {
     >
   >({})
   const [runningCode, setRunningCode] = useState(false)
+  const lastRun = useRef<Record<string,{language:string;code:string}>>({})
   const [pendingSaves, setPendingSaves] = useState(0)
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([])
-  const [proctorWarnings, setProctorWarnings] = useState(0)
 
   const seenAnnRef = useRef<Set<string>>(new Set())
   const debounceTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
-  const abortControllersRef = useRef<Record<string, AbortController>>({})
+  const saves = useRef<Record<string, Promise<void>>>({})
+  const dirty = useRef<Record<string, AnswerState>>({})
+  const [saveFailed, setSaveFailed] = useState(false)
 
   const loadExam = useCallback(async () => {
     try {
@@ -234,7 +240,10 @@ export default function StudentExaminationPage() {
             initCode[sub.questionId] = { code: sub.code, language: sub.language }
           }
         }
-        setCodeMap(initCode)
+        lastRun.current = {...initCode}
+        let drafts = {}
+        try { drafts = JSON.parse(sessionStorage.getItem('code-drafts-' + json.attempt.id) || '{}') } catch {}
+        setCodeMap({...initCode, ...drafts})
       }
     } finally {
       setLoading(false)
@@ -246,6 +255,11 @@ export default function StudentExaminationPage() {
   }, [loadExam])
 
   const attemptStatus = exam?.attempt?.status
+
+  useEffect(() => {
+    if (exam?.attempt?.status !== 'IN_PROGRESS' || !Object.keys(codeMap).length) return
+    try { sessionStorage.setItem('code-drafts-' + exam.attempt.id, JSON.stringify(codeMap)) } catch {}
+  }, [codeMap,exam?.attempt?.id,exam?.attempt?.status])
 
   // Mark current question as visited when navigating
   useEffect(() => {
@@ -298,32 +312,10 @@ export default function StudentExaminationPage() {
     return () => clearInterval(hb)
   }, [attemptStatus, id, router, toast])
 
-  // Real-time proctoring: detect tab switches
-  useEffect(() => {
-    if (attemptStatus !== 'IN_PROGRESS') return
-    const onVisibility = () => {
-      if (document.hidden) {
-        setProctorWarnings((c) => c + 1)
-        fetch(`/api/student/examinations/${id}/heartbeat`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ eventType: 'TAB_SWITCH', metadata: 'Document hidden' }),
-          keepalive: true,
-        }).catch(() => {})
-        toast({
-          variant: 'destructive',
-          title: 'Proctoring Alert: Tab Switch Logged',
-          description: 'Leaving the exam window is recorded for the invigilator.',
-        })
-      }
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [attemptStatus, id, toast])
-
   const startExam = async () => {
     setStarting(true)
     try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen()
       const res = await fetch(`/api/student/examinations/${id}/start`, { method: 'POST' })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || 'Cannot start exam')
@@ -341,30 +333,29 @@ export default function StudentExaminationPage() {
 
   const sendSaveRequest = useCallback(
     (questionId: string, next: AnswerState) => {
-      if (abortControllersRef.current[questionId]) {
-        abortControllersRef.current[questionId].abort()
-      }
-      const controller = new AbortController()
-      abortControllersRef.current[questionId] = controller
-
-      setPendingSaves((c) => c + 1)
-      fetch(`/api/student/examinations/${id}/answer`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ questionId, ...next }),
-        signal: controller.signal,
-        keepalive: true,
-      })
-        .catch(() => {})
-        .finally(() => {
-          setPendingSaves((c) => Math.max(0, c - 1))
+      const previous = saves.current[questionId] ?? Promise.resolve()
+      setPendingSaves(c => c + 1)
+      const task = previous.catch(() => {}).then(async () => {
+        if (dirty.current[questionId] !== next) return
+        const response = await fetch(`/api/student/examinations/${id}/answer`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ questionId, ...next }),
+          signal: AbortSignal.timeout(15000),
         })
+        if (!response.ok) throw new Error('Answer could not be saved. Please retry.')
+        if (dirty.current[questionId] === next) delete dirty.current[questionId]
+        if (!Object.keys(dirty.current).length) setSaveFailed(false)
+      }).finally(() => setPendingSaves(c => c - 1))
+      saves.current[questionId] = task
+      task.catch(() => setSaveFailed(true))
+      return task
     },
     [id]
   )
 
   const persistAnswer = useCallback(
     (questionId: string, next: AnswerState, debounceMs = 0) => {
+      dirty.current[questionId] = next
       setAnswers((prev) => ({ ...prev, [questionId]: next }))
 
       if (debounceTimersRef.current[questionId]) {
@@ -400,6 +391,7 @@ export default function StudentExaminationPage() {
       })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || 'Execution failed')
+      lastRun.current[questionId] = entry
       setCodeRunResult((prev) => ({ ...prev, [questionId]: json }))
       // Mark code submission locally as answered too
       setExam((prev) => {
@@ -433,10 +425,19 @@ export default function StudentExaminationPage() {
   }
 
   const submitExam = async () => {
+    const untested = Object.entries(codeMap).find(([qid,entry]) => lastRun.current[qid]?.language !== entry.language || lastRun.current[qid]?.code !== entry.code)
+    if (untested) {
+      setCurrentIndex(exam!.assessment.questions.findIndex(q=>q.id===untested[0]))
+      setActiveSection('ALL')
+      setShowSubmitModal(false)
+      toast({title:'Run your edited code before submitting',description:'The editor is showing your unsaved solution.'})
+      return
+    }
     setSubmitting(true)
     try {
       // Flush any pending debounced text saves immediately
       Object.values(debounceTimersRef.current).forEach(clearTimeout)
+      await Promise.all(Object.entries(dirty.current).map(([qid, answer]) => sendSaveRequest(qid, answer)))
       const res = await fetch(`/api/student/examinations/${id}/submit`, { method: 'POST' })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || 'Submit failed')
@@ -444,7 +445,8 @@ export default function StudentExaminationPage() {
         title: 'Examination Submitted',
         description: 'Your responses have been securely recorded.',
       })
-      router.replace(`/student/results/${id}`)
+      try {sessionStorage.removeItem('code-drafts-' + exam?.attempt?.id)} catch {}
+      window.location.replace(`/student/results/${id}`)
     } catch (err) {
       toast({
         variant: 'destructive',
@@ -574,7 +576,7 @@ export default function StudentExaminationPage() {
                 </div>
                 <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3.5 border border-slate-200/70 dark:border-slate-700">
                   <p className="text-xs text-slate-500">Questions</p>
-                  <p className="font-bold text-xl mt-0.5">{questions.length}</p>
+                  <p className="font-bold text-xl mt-0.5">{exam.assessment.questionCount}</p>
                 </div>
                 <div className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3.5 border border-slate-200/70 dark:border-slate-700">
                   <p className="text-xs text-slate-500">Maximum Marks</p>
@@ -590,7 +592,7 @@ export default function StudentExaminationPage() {
                 <ol className="list-decimal pl-5 space-y-1.5 leading-relaxed">
                   <li>Each candidate receives an individualized, randomized set of questions and shuffled options.</li>
                   <li>The countdown clock is server-synchronized. When the timer hits 00:00:00, your exam auto-submits.</li>
-                  <li>For coding problems, <strong>Run Sample Cases</strong> checks only public sample examples; final grading runs all hidden test cases after submission.</li>
+                  <li>For coding problems, <strong>Run Sample Cases</strong> runs your code against test inputs in an isolated compiler environment. Only sample results are displayed. Run your final edit before submitting.</li>
                   <li>Scores and ranks remain confidential until published by the Examination Administrator.</li>
                   <li>Switching tabs or leaving the exam window is monitored and logged automatically.</li>
                 </ol>
@@ -671,15 +673,10 @@ export default function StudentExaminationPage() {
           <div className="flex items-center gap-2.5">
             <span className="hidden md:inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <Save className={`h-3.5 w-3.5 ${pendingSaves > 0 ? 'text-blue-500' : 'text-emerald-500'}`} />
-              {pendingSaves > 0 ? 'Syncing' : 'Synced'}
+              {saveFailed ? 'Save failed' : pendingSaves > 0 ? 'Syncing' : 'Synced'}
             </span>
 
-            {proctorWarnings > 0 && (
-              <Badge variant="outline" className="border-amber-300 text-amber-700 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-300 text-xs">
-                {proctorWarnings} flag(s)
-              </Badge>
-            )}
-
+            <ExamProctor examId={id} />
             <ExamTimer syncedSeconds={syncedSeconds} />
 
             <Button
@@ -695,7 +692,7 @@ export default function StudentExaminationPage() {
 
             <Button
               onClick={() => setShowSubmitModal(true)}
-              disabled={submitting}
+              disabled={submitting || runningCode}
               className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 h-9 px-4 text-sm font-semibold"
             >
               <Send className="h-3.5 w-3.5" />
@@ -964,6 +961,8 @@ export default function StudentExaminationPage() {
                         <option value="javascript">JavaScript (Node Sandbox)</option>
                         <option value="python">Python</option>
                         <option value="java">Java</option>
+                        <option value="c">C</option>
+                        <option value="csharp">C#</option>
                         <option value="cpp">C++</option>
                       </select>
                     </div>

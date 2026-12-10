@@ -27,6 +27,7 @@ export async function POST(
     return NextResponse.json({ error: 'Attempt not found' }, { status: 404 })
   }
 
+  if (attempt.isFinalized) return NextResponse.json({ success: true, submittedAt: attempt.submittedAt })
   const evaluation = await finalizeAndEvaluateAttempt(attempt.id)
   const resultsPublished = attempt.assessment.status === 'RESULTS_PUBLISHED'
 

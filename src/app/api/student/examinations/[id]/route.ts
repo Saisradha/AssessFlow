@@ -107,10 +107,13 @@ export async function GET(
       duration: assessment.duration,
       totalMarks: paperTotalMarks || assessment.totalMarks,
       status: assessment.status,
-      questions: studentPaper.map((aq, index) => ({
-        ...aq.question,
+      questionCount: studentPaper.length,
+      questions: (attempt?.status === 'IN_PROGRESS' ? studentPaper : []).map((aq, index) => ({
+        id: aq.question.id, type: aq.question.type, title: aq.question.title,
+        description: aq.question.description, difficulty: aq.question.difficulty,
+        topic: aq.question.topic, categoryId: aq.question.categoryId, testCases: aq.question.testCases,
         options: shuffleQuestionOptions(
-          aq.question.options,
+          aq.question.type === 'NUMERICAL' ? [] : aq.question.options,
           aq.question.type,
           `${assessment.id}:${student.id}:${aq.question.id}`,
           assessment.shuffleOptions

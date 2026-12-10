@@ -25,13 +25,16 @@ export async function POST(
 
     const attempt = await prisma.attempt.findFirst({
       where: { assessmentId: id, studentId: student.id, status: 'IN_PROGRESS' },
-      select: { id: true },
+      select: { id: true, assignedQuestionIds: true, startedAt: true, assessment: {select: {duration:true,status:true}} },
     })
 
     if (!attempt) {
       return NextResponse.json({ error: 'No active in-progress attempt' }, { status: 400 })
     }
 
+    if (attempt.assessment.status !== 'LIVE' || !attempt.startedAt || Date.now() >= attempt.startedAt.getTime() + attempt.assessment.duration * 60000 || (attempt.assignedQuestionIds && !JSON.parse(attempt.assignedQuestionIds).includes(questionId))) {
+      return NextResponse.json({error:'Question is unavailable'}, {status:403})
+    }
     const now = new Date()
 
     const [answer] = await Promise.all([

@@ -43,54 +43,45 @@ export async function POST(
     return NextResponse.json({ error: 'Assessment not found' }, { status: 404 })
   }
 
-  let attempt = await prisma.attempt.findFirst({
-    where: { assessmentId: id, studentId: student.id },
-  })
-
-  if (attempt && (attempt.status === 'COMPLETED' || attempt.status === 'FINALIZED')) {
-    return NextResponse.json({ error: 'You have already completed this assessment' }, { status: 409 })
-  }
-
-  if (assessment.status !== 'LIVE') {
-    return NextResponse.json(
-      { error: `Assessment is currently ${assessment.status.toLowerCase()} and cannot be started.` },
-      { status: 400 }
-    )
-  }
-
-  const paper = buildStudentPaper(assessment.questions, {
-    assessmentId: assessment.id,
-    studentId: student.id,
-    questionsPerStudent: assessment.questionsPerStudent,
-    shuffleQuestions: assessment.shuffleQuestions,
-    existingAssignedJson: attempt?.assignedQuestionIds,
-  })
-  const assignedJson = JSON.stringify(paper.map((p) => p.questionId))
-
-  if (!attempt) {
-    const now = new Date()
-    attempt = await prisma.attempt.create({
-      data: {
-        assessmentId: id,
-        studentId: student.id,
-        startedAt: now,
-        timeRemaining: assessment.duration * 60,
-        status: 'IN_PROGRESS',
-        assignedQuestionIds: assignedJson,
-      },
+  const outcome = await prisma.$transaction(async tx => {
+    // Serialize paper reservations for this assessment, including concurrent starts.
+    await tx.$queryRaw`SELECT id FROM "Assessment" WHERE id = ${id} FOR UPDATE`
+    const current = await tx.assessment.findUniqueOrThrow({where: {id}})
+    const old = await tx.attempt.findFirst({where: {assessmentId: id, studentId: student.id}})
+    if (current.status !== 'LIVE') return {error: 'This assessment is closed.'}
+    if (old && !['IN_PROGRESS','NOT_STARTED'].includes(old.status)) return {error: 'Attempt already submitted.'}
+    if (old?.assignedQuestionIds && old.status === 'IN_PROGRESS') return {attempt: old}
+    const previous = await tx.attempt.findMany({
+      where: {assessmentId: id, assignedQuestionIds: {not: null}},
+      orderBy: [{startedAt: 'asc'}, {id: 'asc'}],
+      select: {assignedQuestionIds: true},
     })
-  } else if (attempt.status === 'NOT_STARTED' || !attempt.assignedQuestionIds) {
-    const now = attempt.startedAt ?? new Date()
-    attempt = await prisma.attempt.update({
-      where: { id: attempt.id },
-      data: {
-        startedAt: now,
-        timeRemaining: assessment.duration * 60,
-        status: 'IN_PROGRESS',
-        assignedQuestionIds: assignedJson,
-      },
-    })
-  }
+    const cohort = previous.slice(previous.length - previous.length % 10)
+    const uses = new Map<string, number>()
+    for (const member of cohort) {
+      for (const qid of JSON.parse(member.assignedQuestionIds!) as string[]) uses.set(qid, (uses.get(qid) ?? 0) + 1)
+    }
+    const pool = assessment.questions
+    const count = current.questionsPerStudent ?? pool.length
+    const candidates = buildStudentPaper(pool, {
+      assessmentId: id, studentId: student.id, shuffleQuestions: current.shuffleQuestions,
+    }).filter(q => (uses.get(q.questionId) ?? 0) < 2)
+    candidates.sort((a,b) => (uses.get(a.questionId) ?? 0) - (uses.get(b.questionId) ?? 0))
+    if (count < 1 || candidates.length < count) return {error: 'Insufficient unused questions. Ask the administrator to expand the pool or reduce the paper size.'}
+    const codingTarget = Math.max(1, Math.round(count * 0.2))
+    const preferred = candidates.filter(q => q.question.type === 'PROGRAMMING').slice(0, codingTarget)
+    const priority = new Set(preferred.map(q => q.questionId))
+    candidates.sort((a,b) => (uses.get(a.questionId) ?? 0) - (uses.get(b.questionId) ?? 0) ||
+      Number(priority.has(b.questionId)) - Number(priority.has(a.questionId)))
+    const paper = candidates.slice(0,count).sort((a,b) => Number(a.question.type === 'PROGRAMMING') - Number(b.question.type === 'PROGRAMMING'))
+    const data = { startedAt: old?.startedAt ?? new Date(), timeRemaining: current.duration * 60,
+      status: 'IN_PROGRESS' as const, assignedQuestionIds: JSON.stringify(paper.map(q => q.questionId)) }
+    const attempt = old ? await tx.attempt.update({where: {id: old.id}, data}) :
+      await tx.attempt.create({data: {...data, assessmentId: id, studentId: student.id}})
+    return {attempt}
+  })
+  if (!outcome.attempt) return NextResponse.json({error: outcome.error}, {status: 409})
+  const {attempt} = outcome
 
   const elapsed = attempt.startedAt
     ? Math.floor((Date.now() - new Date(attempt.startedAt).getTime()) / 1000)

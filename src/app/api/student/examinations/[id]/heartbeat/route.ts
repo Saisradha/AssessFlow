@@ -53,11 +53,14 @@ export async function POST(
 
   if (
     eventType &&
-    ['TAB_SWITCH', 'WINDOW_BLUR', 'FULLSCREEN_EXIT', 'COPY_PASTE', 'MULTIPLE_SESSION', 'SUSPICIOUS_ACTIVITY'].includes(
+    ['TAB_SWITCH', 'WINDOW_BLUR', 'FULLSCREEN_EXIT', 'DEVTOOLS_SHORTCUT', 'COPY_PASTE', 'MULTIPLE_SESSION', 'SUSPICIOUS_ACTIVITY'].includes(
       eventType
     ) &&
     attempt.status === 'IN_PROGRESS'
   ) {
+    if (typeof metadata !== 'string' || (eventType === 'SUSPICIOUS_ACTIVITY'
+      ? metadata.length > 60000 || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(metadata)
+      : metadata.length > 250)) return NextResponse.json({error:'Invalid event'}, {status:400})
     await prisma.proctoringEvent.create({
       data: {
         attemptId: attempt.id,
