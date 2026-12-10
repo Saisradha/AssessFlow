@@ -44,6 +44,7 @@ interface DashboardData {
   recentEvents: Array<{
     id: string
     eventType: string
+    metadata?: string | null
     createdAt: string
     attempt: {
       student: { name: string; rollNumber: string }
@@ -325,25 +326,42 @@ export default function AdminDashboard() {
               </div>
             ) : (
               <div className="space-y-3">
-                {data.recentEvents.map((ev) => (
-                  <div
-                    key={ev.id}
-                    className="flex items-center justify-between p-3 rounded-xl border border-amber-200/70 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-900/10"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
-                          {ev.attempt.student.name} ({ev.attempt.student.rollNumber})
-                        </p>
-                        <p className="text-xs text-slate-500 truncate">{ev.attempt.assessment.title}</p>
+                {data.recentEvents.map((ev) => {
+                  const isRed = ev.eventType === 'SUSPICIOUS_ACTIVITY' || ev.eventType === 'MULTIPLE_SESSION'
+                  const reasonText = ev.metadata && !ev.metadata.startsWith('data:image/') ? ev.metadata : null
+                  return (
+                    <div
+                      key={ev.id}
+                      className={`flex items-center justify-between p-3 rounded-xl border ${
+                        isRed
+                          ? 'border-red-200/80 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/20'
+                          : 'border-amber-200/70 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-900/10'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <AlertTriangle className={`h-4 w-4 shrink-0 ${isRed ? 'text-red-600' : 'text-amber-600'}`} />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                            {ev.attempt.student.name} ({ev.attempt.student.rollNumber})
+                          </p>
+                          <p className="text-xs text-slate-500 truncate">
+                            {ev.attempt.assessment.title}
+                            {reasonText ? ` • ${reasonText}` : ''}
+                          </p>
+                        </div>
                       </div>
+                      <Badge
+                        variant="outline"
+                        className={`text-[11px] shrink-0 ${
+                          isRed ? 'text-red-700 border-red-300' : 'text-amber-700 border-amber-300'
+                        }`}
+                      >
+                        {isRed ? 'Red: ' : 'Yellow: '}
+                        {ev.eventType.replace(/_/g, ' ')}
+                      </Badge>
                     </div>
-                    <Badge variant="outline" className="text-amber-700 border-amber-300 text-[11px]">
-                      {ev.eventType.replace('_', ' ')}
-                    </Badge>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </CardContent>

@@ -61,10 +61,13 @@ export async function GET(request: NextRequest) {
       codeSubmissions: {
         select: { questionId: true },
       },
+      _count: {
+        select: { proctoringEvents: true },
+      },
       proctoringEvents: {
-        select:{id:true,eventType:true,createdAt:true},
+        select: { id: true, eventType: true, metadata: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
-        take: 10,
+        take: 25,
       },
     },
     orderBy: { updatedAt: 'desc' },
@@ -105,6 +108,11 @@ export async function GET(request: NextRequest) {
     const totalQuestions = assignedCount
     const lastSeenSecAgo = Math.floor((nowMs - new Date(att.updatedAt).getTime()) / 1000)
 
+    const redFlags = att.proctoringEvents.filter(
+      (e) => e.eventType === 'SUSPICIOUS_ACTIVITY' || e.eventType === 'MULTIPLE_SESSION'
+    ).length
+    const yellowFlags = att._count.proctoringEvents - redFlags
+
     return {
       id: att.id,
       status: att.status,
@@ -116,8 +124,23 @@ export async function GET(request: NextRequest) {
       answeredCount: answeredSet.size,
       totalQuestions,
       lastSeenSecAgo,
-      proctoringCount: att.proctoringEvents.length,
-      recentEvent: att.proctoringEvents[0] || null,
+      proctoringCount: att._count.proctoringEvents,
+      redFlags,
+      yellowFlags,
+      recentEvents: att.proctoringEvents.map((e) => ({
+        id: e.id,
+        eventType: e.eventType,
+        createdAt: e.createdAt,
+        hasPhoto: Boolean(e.metadata?.startsWith('data:image/jpeg;base64,')),
+        reason: e.metadata?.startsWith('data:image/') ? 'Camera snapshot captured' : e.metadata,
+      })),
+      recentEvent: att.proctoringEvents[0]
+        ? {
+            id: att.proctoringEvents[0].id,
+            eventType: att.proctoringEvents[0].eventType,
+            createdAt: att.proctoringEvents[0].createdAt,
+          }
+        : null,
       student: att.student,
       assessment: {
         id: att.assessment.id,
@@ -128,7 +151,7 @@ export async function GET(request: NextRequest) {
     }
   })
 
-  const recentEvents = await prisma.proctoringEvent.findMany({
+  const rawRecentEvents = await prisma.proctoringEvent.findMany({
     where: {
       attempt: {
         assessment: {
@@ -137,7 +160,11 @@ export async function GET(request: NextRequest) {
         },
       },
     },
-    select: {id:true,eventType:true,createdAt:true,
+    select: {
+      id: true,
+      eventType: true,
+      metadata: true,
+      createdAt: true,
       attempt: {
         include: {
           student: { select: { name: true, rollNumber: true } },
@@ -146,8 +173,17 @@ export async function GET(request: NextRequest) {
       },
     },
     orderBy: { createdAt: 'desc' },
-    take: 25,
+    take: 40,
   })
+
+  const recentEvents = rawRecentEvents.map((ev) => ({
+    id: ev.id,
+    eventType: ev.eventType,
+    createdAt: ev.createdAt,
+    hasPhoto: Boolean(ev.metadata?.startsWith('data:image/jpeg;base64,')),
+    reason: ev.metadata?.startsWith('data:image/') ? 'Dark / covered camera frame detected' : ev.metadata,
+    attempt: ev.attempt,
+  }))
 
   const announcements = await prisma.announcement.findMany({
     where: {

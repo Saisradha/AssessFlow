@@ -11,7 +11,10 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  Flag,
   Megaphone,
   Pause,
   Play,
@@ -20,6 +23,14 @@ import {
   StopCircle,
   Users,
 } from 'lucide-react'
+
+interface AttemptFlagEvent {
+  id: string
+  eventType: string
+  createdAt: string
+  hasPhoto: boolean
+  reason?: string | null
+}
 
 interface MonitorAttempt {
   id: string
@@ -31,6 +42,9 @@ interface MonitorAttempt {
   totalQuestions: number
   lastSeenSecAgo: number
   proctoringCount: number
+  redFlags?: number
+  yellowFlags?: number
+  recentEvents?: AttemptFlagEvent[]
   student: { id: string; rollNumber: string; name: string; branch: string | null }
   assessment: { id: string; title: string; duration: number; totalMarks: number }
 }
@@ -40,7 +54,8 @@ interface MonitorData {
   attempts: MonitorAttempt[]
   recentEvents: Array<{
     id: string
-    metadata?: string
+    hasPhoto?: boolean
+    reason?: string | null
     eventType: string
     createdAt: string
     attempt: {
@@ -77,6 +92,7 @@ function MonitorContent() {
   const [annTitle, setAnnTitle] = useState('')
   const [annMessage, setAnnMessage] = useState('')
   const [sending, setSending] = useState(false)
+  const [expandedAttemptId, setExpandedAttemptId] = useState<string | null>(null)
 
   const fetchMonitor = useCallback(async () => {
     const params = new URLSearchParams()
@@ -318,11 +334,74 @@ function MonitorContent() {
                       </td>
                       <td className="px-4 py-3">
                         {att.proctoringCount > 0 ? (
-                          <Badge variant="outline" className="border-amber-300 text-amber-700 bg-amber-50">
-                            {att.proctoringCount} alert(s)
-                          </Badge>
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {(att.redFlags ?? 0) > 0 && (
+                                <Badge variant="outline" className="border-red-400 text-red-700 bg-red-50 dark:bg-red-950/60 dark:text-red-300 gap-1">
+                                  <Flag className="h-3 w-3" />
+                                  {att.redFlags} Red
+                                </Badge>
+                              )}
+                              {(att.yellowFlags ?? 0) > 0 && (
+                                <Badge variant="outline" className="border-amber-300 text-amber-800 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-300 gap-1">
+                                  <Flag className="h-3 w-3" />
+                                  {att.yellowFlags} Yellow
+                                </Badge>
+                              )}
+                              {att.redFlags === undefined && (
+                                <Badge variant="outline" className="border-amber-300 text-amber-700 bg-amber-50">
+                                  {att.proctoringCount} alert(s)
+                                </Badge>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedAttemptId((cur) => (cur === att.id ? null : att.id))
+                                }
+                                className="inline-flex items-center gap-0.5 text-[11px] font-medium text-blue-600 hover:underline"
+                              >
+                                {expandedAttemptId === att.id ? 'Hide' : 'Details'}
+                                {expandedAttemptId === att.id ? (
+                                  <ChevronUp className="h-3 w-3" />
+                                ) : (
+                                  <ChevronDown className="h-3 w-3" />
+                                )}
+                              </button>
+                            </div>
+                            {expandedAttemptId === att.id && att.recentEvents && (
+                              <div className="mt-2 space-y-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-2 text-[11px] max-w-xs">
+                                {att.recentEvents.map((ev) => (
+                                  <div key={ev.id} className="border-b border-slate-200/60 dark:border-slate-700/60 pb-1 last:border-0 last:pb-0">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="font-semibold">
+                                        {ev.eventType.replace(/_/g, ' ')}
+                                      </span>
+                                      <span className="text-slate-400">
+                                        {new Date(ev.createdAt).toLocaleTimeString()}
+                                      </span>
+                                    </div>
+                                    {ev.reason && <p className="text-slate-600 dark:text-slate-300">{ev.reason}</p>}
+                                    {ev.hasPhoto && (
+                                      <details className="mt-1">
+                                        <summary className="cursor-pointer text-blue-600">View snapshot</summary>
+                                        <img
+                                          loading="lazy"
+                                          src={`/api/admin/flag-photo/${ev.id}`}
+                                          width={200}
+                                          alt="Camera frame at alert time"
+                                          className="mt-1 rounded border"
+                                        />
+                                      </details>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
                         ) : (
-                          <span className="text-xs text-slate-400">Clean</span>
+                          <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                            0 Flags (Clean)
+                          </span>
                         )}
                       </td>
                       <td className="px-4 py-3">
@@ -403,28 +482,58 @@ function MonitorContent() {
             {!data || data.recentEvents.length === 0 ? (
               <p className="text-sm text-slate-500 py-6 text-center">No proctoring alerts recorded yet.</p>
             ) : (
-              data.recentEvents.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="flex items-center justify-between p-2.5 rounded-lg bg-amber-50/70 dark:bg-amber-900/10 border border-amber-200/70 dark:border-amber-900/40 text-xs"
-                >
-                  <div>
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      {ev.attempt.student.rollNumber} ({ev.attempt.student.name})
-                    </span>
-                    <p className="text-slate-500">{ev.attempt.assessment.title}</p>
+              data.recentEvents.map((ev) => {
+                const isRed =
+                  ev.eventType === 'SUSPICIOUS_ACTIVITY' || ev.eventType === 'MULTIPLE_SESSION'
+                return (
+                  <div
+                    key={ev.id}
+                    className={`flex items-start justify-between gap-3 p-2.5 rounded-lg border text-xs ${
+                      isRed
+                        ? 'bg-red-50/70 dark:bg-red-950/20 border-red-200 dark:border-red-900/50'
+                        : 'bg-amber-50/70 dark:bg-amber-900/10 border-amber-200/70 dark:border-amber-900/40'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <span className="font-semibold text-slate-900 dark:text-white">
+                        {ev.attempt.student.rollNumber} ({ev.attempt.student.name})
+                      </span>
+                      <p className="text-slate-500">{ev.attempt.assessment.title}</p>
+                      {ev.reason && (
+                        <p className="text-slate-700 dark:text-slate-300 mt-0.5">{ev.reason}</p>
+                      )}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <Badge
+                        variant="outline"
+                        className={
+                          isRed
+                            ? 'text-red-700 border-red-400 bg-red-50 dark:bg-red-950/50 dark:text-red-300'
+                            : 'text-amber-800 border-amber-300 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-300'
+                        }
+                      >
+                        {isRed ? 'Red flag: ' : 'Yellow flag: '}
+                        {ev.eventType.replace(/_/g, ' ')}
+                      </Badge>
+                      {ev.hasPhoto && (
+                        <details className="mt-1">
+                          <summary className="cursor-pointer text-blue-600">Review photo</summary>
+                          <img
+                            loading="lazy"
+                            src={`/api/admin/flag-photo/${ev.id}`}
+                            width={240}
+                            alt="Camera frame recorded at alert time"
+                            className="mt-1 rounded border ml-auto"
+                          />
+                        </details>
+                      )}
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        {new Date(ev.createdAt).toLocaleTimeString()}
+                      </p>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <Badge variant="outline" className={ev.eventType === 'SUSPICIOUS_ACTIVITY' ? 'text-red-700 border-red-400' : 'text-amber-700 border-amber-300'}>
-                      {ev.eventType === 'SUSPICIOUS_ACTIVITY' ? 'Red flag: dark camera frame' : 'Yellow flag: ' + ev.eventType}
-                    </Badge>
-                    {ev.eventType === 'SUSPICIOUS_ACTIVITY' && <details><summary>Review photo</summary><img loading="lazy" src={'/api/admin/flag-photo/'+ev.id} width={240} alt="Camera frame recorded at alert time" /></details>}
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      {new Date(ev.createdAt).toLocaleTimeString()}
-                    </p>
-                  </div>
-                </div>
-              ))
+                )
+              })
             )}
           </CardContent>
         </Card>

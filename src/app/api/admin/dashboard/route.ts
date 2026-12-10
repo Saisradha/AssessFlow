@@ -54,7 +54,11 @@ export async function GET(request: NextRequest) {
     }),
     prisma.proctoringEvent.findMany({
       where: { attempt: { assessment: { organizationId: orgId } } },
-      select: {id:true,eventType:true,createdAt:true,
+      select: {
+        id: true,
+        eventType: true,
+        metadata: true,
+        createdAt: true,
         attempt: {
           include: {
             student: { select: { name: true, rollNumber: true } },
@@ -63,7 +67,7 @@ export async function GET(request: NextRequest) {
         },
       },
       orderBy: { createdAt: 'desc' },
-      take: 6,
+      take: 10,
     }),
   ])
 
