@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/components/ui/use-toast'
-import { QuestionPoolPicker, PoolQuestionItem } from '@/components/admin/question-pool-picker'
+import { QuestionPoolPicker, PoolQuestionItem, QuestionMarkConfig } from '@/components/admin/question-pool-picker'
 import {
   ArrowLeft,
   CheckSquare,
@@ -36,7 +36,7 @@ interface AssessmentDetail {
   shuffleQuestions: boolean
   shuffleOptions: boolean
   status: string
-  questions: Array<{ questionId: string; order: number; marks: number; question: PoolQuestionItem }>
+  questions: Array<{ questionId: string; order: number; marks: number; negativeMarks: number; question: PoolQuestionItem }>
   candidateAssignments: Array<{
     id: string
     isActive: boolean
@@ -62,6 +62,7 @@ export default function ManageAssessmentPage() {
   const [assessment, setAssessment] = useState<AssessmentDetail | null>(null)
   const [bankQuestions, setBankQuestions] = useState<PoolQuestionItem[]>([])
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([])
+  const [questionMarks, setQuestionMarks] = useState<Record<string, QuestionMarkConfig>>({})
   const [accessStudents, setAccessStudents] = useState<AccessStudent[]>([])
   const [accessSearch, setAccessSearch] = useState('')
   const [title, setTitle] = useState('')
@@ -79,10 +80,13 @@ export default function ManageAssessmentPage() {
       fetch(`/api/admin/assessments/${id}`, { cache: 'no-store' }),
       fetch('/api/admin/questions', { cache: 'no-store' }),
     ])
-    if (aRes.ok) {
+    if (aRes.ok && qRes.ok) {
       const aJson = await aRes.json()
+      const qJson = await qRes.json()
       const a: AssessmentDetail = aJson.assessment
+      const bank: PoolQuestionItem[] = qJson.questions || []
       setAssessment(a)
+      setBankQuestions(bank)
       setTitle(a.title)
       setDescription(a.description || '')
       setDuration(a.duration)
@@ -90,10 +94,32 @@ export default function ManageAssessmentPage() {
       setShuffleQuestions(a.shuffleQuestions ?? true)
       setShuffleOptions(a.shuffleOptions ?? true)
       setSelectedQuestionIds(a.questions.map((q) => q.questionId))
-    }
-    if (qRes.ok) {
-      const qJson = await qRes.json()
-      setBankQuestions(qJson.questions || [])
+
+      const initMarks: Record<string, QuestionMarkConfig> = {}
+      for (const q of bank) {
+        initMarks[q.id] = { marks: q.marks, negativeMarks: q.negativeMarks ?? 0 }
+      }
+      for (const aq of a.questions) {
+        initMarks[aq.questionId] = { marks: aq.marks, negativeMarks: aq.negativeMarks ?? 0 }
+      }
+      setQuestionMarks(initMarks)
+    } else {
+      if (aRes.ok) {
+        const aJson = await aRes.json()
+        const a: AssessmentDetail = aJson.assessment
+        setAssessment(a)
+        setTitle(a.title)
+        setDescription(a.description || '')
+        setDuration(a.duration)
+        setQuestionsPerStudent(a.questionsPerStudent || 0)
+        setShuffleQuestions(a.shuffleQuestions ?? true)
+        setShuffleOptions(a.shuffleOptions ?? true)
+        setSelectedQuestionIds(a.questions.map((q) => q.questionId))
+      }
+      if (qRes.ok) {
+        const qJson = await qRes.json()
+        setBankQuestions(qJson.questions || [])
+      }
     }
   }, [id])
 
@@ -129,6 +155,11 @@ export default function ManageAssessmentPage() {
           shuffleOptions,
           status: overrideStatus ?? assessment?.status,
           questionIds: selectedQuestionIds,
+          questionConfigs: selectedQuestionIds.map((qid) => ({
+            questionId: qid,
+            marks: questionMarks[qid]?.marks ?? 4,
+            negativeMarks: questionMarks[qid]?.negativeMarks ?? 0,
+          })),
         }),
       })
       const json = await res.json()
@@ -431,6 +462,17 @@ export default function ManageAssessmentPage() {
             questions={bankQuestions}
             selectedIds={selectedQuestionIds}
             onChange={setSelectedQuestionIds}
+            questionMarks={questionMarks}
+            onMarksChange={(qid, marks, negativeMarks) =>
+              setQuestionMarks((prev) => ({ ...prev, [qid]: { marks, negativeMarks } }))
+            }
+            onBulkMarksChange={(qIds, marks, negativeMarks) =>
+              setQuestionMarks((prev) => {
+                const next = { ...prev }
+                for (const qid of qIds) next[qid] = { marks, negativeMarks }
+                return next
+              })
+            }
           />
         </CardContent>
       </Card>

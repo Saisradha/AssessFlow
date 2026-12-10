@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/components/ui/use-toast'
-import { QuestionPoolPicker, PoolQuestionItem } from '@/components/admin/question-pool-picker'
+import { QuestionPoolPicker, PoolQuestionItem, QuestionMarkConfig } from '@/components/admin/question-pool-picker'
 import { ArrowLeft, CheckSquare, Square, Rocket, Save, Shuffle } from 'lucide-react'
 
 export default function CreateAssessmentPage() {
@@ -16,6 +16,7 @@ export default function CreateAssessmentPage() {
   const { toast } = useToast()
   const [questions, setQuestions] = useState<PoolQuestionItem[]>([])
   const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [questionMarks, setQuestionMarks] = useState<Record<string, QuestionMarkConfig>>({})
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [duration, setDuration] = useState(45)
@@ -32,12 +33,29 @@ export default function CreateAssessmentPage() {
         const list: PoolQuestionItem[] = json.questions || []
         setQuestions(list)
         setSelectedIds(list.map((q) => q.id))
+        const initMarks: Record<string, QuestionMarkConfig> = {}
+        for (const q of list) {
+          initMarks[q.id] = { marks: q.marks, negativeMarks: q.negativeMarks ?? 0 }
+        }
+        setQuestionMarks(initMarks)
       })
   }, [])
 
   const totalPoolMarks = questions
     .filter((q) => selectedIds.includes(q.id))
-    .reduce((sum, q) => sum + q.marks, 0)
+    .reduce((sum, q) => sum + (questionMarks[q.id]?.marks ?? q.marks), 0)
+
+  const handleMarksChange = (questionId: string, marks: number, negativeMarks: number) => {
+    setQuestionMarks((prev) => ({ ...prev, [questionId]: { marks, negativeMarks } }))
+  }
+
+  const handleBulkMarksChange = (qIds: string[], marks: number, negativeMarks: number) => {
+    setQuestionMarks((prev) => {
+      const next = { ...prev }
+      for (const qid of qIds) next[qid] = { marks, negativeMarks }
+      return next
+    })
+  }
 
   const handleSubmit = async (status: 'DRAFT' | 'LIVE') => {
     if (!title.trim()) {
@@ -60,6 +78,11 @@ export default function CreateAssessmentPage() {
           duration,
           status,
           questionIds: selectedIds,
+          questionConfigs: selectedIds.map((qid) => ({
+            questionId: qid,
+            marks: questionMarks[qid]?.marks ?? 4,
+            negativeMarks: questionMarks[qid]?.negativeMarks ?? 0,
+          })),
           questionsPerStudent:
             questionsPerStudent > 0 && questionsPerStudent < selectedIds.length
               ? questionsPerStudent
@@ -267,6 +290,9 @@ export default function CreateAssessmentPage() {
             questions={questions}
             selectedIds={selectedIds}
             onChange={setSelectedIds}
+            questionMarks={questionMarks}
+            onMarksChange={handleMarksChange}
+            onBulkMarksChange={handleBulkMarksChange}
           />
         </CardContent>
       </Card>

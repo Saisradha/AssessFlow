@@ -41,6 +41,7 @@ export async function POST(request: NextRequest) {
       duration = 45,
       status = 'DRAFT',
       questionIds = [],
+      questionConfigs,
       questionsPerStudent,
       shuffleQuestions = true,
       shuffleOptions = true,
@@ -56,14 +57,34 @@ export async function POST(request: NextRequest) {
 
     const parsedDuration = Math.max(5, Math.min(360, Number(duration) || 45))
 
-    const questions = questionIds.length
+    const configList: Array<{ questionId: string; marks?: number; negativeMarks?: number }> =
+      Array.isArray(questionConfigs) && questionConfigs.length > 0
+        ? questionConfigs
+        : (Array.isArray(questionIds) ? questionIds : []).map((qid: string) => ({ questionId: qid }))
+
+    const targetIds = configList.map((c) => c.questionId)
+    const questions = targetIds.length
       ? await prisma.question.findMany({
-          where: { id: { in: questionIds } },
+          where: { id: { in: targetIds } },
         })
       : []
 
+    const questionMap = new Map(questions.map((q) => [q.id, q]))
+    const resolvedQuestions = configList
+      .map((cfg) => {
+        const q = questionMap.get(cfg.questionId)
+        if (!q) return null
+        return {
+          questionId: q.id,
+          marks: cfg.marks !== undefined ? Math.max(1, Number(cfg.marks) || 1) : q.marks,
+          negativeMarks:
+            cfg.negativeMarks !== undefined ? Math.max(0, Number(cfg.negativeMarks) || 0) : q.negativeMarks,
+        }
+      })
+      .filter((x): x is { questionId: string; marks: number; negativeMarks: number } => Boolean(x))
+
     const totalMarks =
-      questions.reduce((sum, q) => sum + q.marks, 0) || Math.max(10, Number(body.totalMarks) || 100)
+      resolvedQuestions.reduce((sum, q) => sum + q.marks, 0) || Math.max(10, Number(body.totalMarks) || 100)
 
     const now = new Date()
     const assessment = await prisma.assessment.create({
@@ -85,8 +106,8 @@ export async function POST(request: NextRequest) {
         publishedAt: status === 'LIVE' || status === 'PUBLISHED' ? now : null,
         createdBy: admin.id,
         questions: {
-          create: questions.map((q, index) => ({
-            questionId: q.id,
+          create: resolvedQuestions.map((q, index) => ({
+            questionId: q.questionId,
             order: index + 1,
             marks: q.marks,
             negativeMarks: q.negativeMarks,

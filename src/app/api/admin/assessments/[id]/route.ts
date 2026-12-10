@@ -77,6 +77,7 @@ export async function PATCH(
       duration,
       status,
       questionIds,
+      questionConfigs,
       questionsPerStudent,
       shuffleQuestions,
       shuffleOptions,
@@ -84,17 +85,39 @@ export async function PATCH(
       studentIds,
     } = body
 
-    if (Array.isArray(questionIds)) {
-      const questions = await prisma.question.findMany({
-        where: { id: { in: questionIds } },
-      })
+    if (Array.isArray(questionConfigs) || Array.isArray(questionIds)) {
+      const configList: Array<{ questionId: string; marks?: number; negativeMarks?: number }> =
+        Array.isArray(questionConfigs)
+          ? questionConfigs
+          : (questionIds as string[]).map((qid) => ({ questionId: qid }))
+
+      const targetIds = configList.map((c) => c.questionId)
+      const questions = targetIds.length
+        ? await prisma.question.findMany({
+            where: { id: { in: targetIds } },
+          })
+        : []
+
+      const questionMap = new Map(questions.map((q) => [q.id, q]))
+      const resolvedQuestions = configList
+        .map((cfg) => {
+          const q = questionMap.get(cfg.questionId)
+          if (!q) return null
+          return {
+            questionId: q.id,
+            marks: cfg.marks !== undefined ? Math.max(1, Number(cfg.marks) || 1) : q.marks,
+            negativeMarks:
+              cfg.negativeMarks !== undefined ? Math.max(0, Number(cfg.negativeMarks) || 0) : q.negativeMarks,
+          }
+        })
+        .filter((x): x is { questionId: string; marks: number; negativeMarks: number } => Boolean(x))
 
       await prisma.assessmentQuestion.deleteMany({ where: { assessmentId: id } })
-      if (questions.length > 0) {
+      if (resolvedQuestions.length > 0) {
         await prisma.assessmentQuestion.createMany({
-          data: questions.map((q, index) => ({
+          data: resolvedQuestions.map((q, index) => ({
             assessmentId: id,
-            questionId: q.id,
+            questionId: q.questionId,
             order: index + 1,
             marks: q.marks,
             negativeMarks: q.negativeMarks,
@@ -102,7 +125,7 @@ export async function PATCH(
         })
       }
 
-      const computedMarks = questions.reduce((sum, q) => sum + q.marks, 0)
+      const computedMarks = resolvedQuestions.reduce((sum, q) => sum + q.marks, 0)
       await prisma.assessment.update({
         where: { id },
         data: { totalMarks: computedMarks },

@@ -13,21 +13,39 @@ export interface PoolQuestionItem {
   title: string
   difficulty: string
   marks: number
+  negativeMarks?: number
   categoryId?: string | null
   topic?: string | null
+}
+
+export interface QuestionMarkConfig {
+  marks: number
+  negativeMarks: number
 }
 
 interface QuestionPoolPickerProps {
   questions: PoolQuestionItem[]
   selectedIds: string[]
   onChange: (nextIds: string[]) => void
+  questionMarks?: Record<string, QuestionMarkConfig>
+  onMarksChange?: (questionId: string, marks: number, negativeMarks: number) => void
+  onBulkMarksChange?: (questionIds: string[], marks: number, negativeMarks: number) => void
 }
 
-export function QuestionPoolPicker({ questions, selectedIds, onChange }: QuestionPoolPickerProps) {
+export function QuestionPoolPicker({
+  questions,
+  selectedIds,
+  onChange,
+  questionMarks,
+  onMarksChange,
+  onBulkMarksChange,
+}: QuestionPoolPickerProps) {
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('ALL')
   const [typeFilter, setTypeFilter] = useState('ALL')
   const [difficultyFilter, setDifficultyFilter] = useState('ALL')
+  const [bulkMarks, setBulkMarks] = useState(4)
+  const [bulkNegMarks, setBulkNegMarks] = useState(1)
 
   const categoryNameMap = useMemo(
     () => new Map(QUESTION_CATEGORIES.map((c) => [c.id, c.name])),
@@ -82,6 +100,10 @@ export function QuestionPoolPicker({ questions, selectedIds, onChange }: Questio
     pool.slice(0, 5).forEach((q) => next.add(q.id))
     onChange(Array.from(next))
   }
+
+  const filteredSelectedIds = filteredQuestions
+    .filter((q) => selectedSet.has(q.id))
+    .map((q) => q.id)
 
   return (
     <div className="space-y-4">
@@ -156,6 +178,46 @@ export function QuestionPoolPicker({ questions, selectedIds, onChange }: Questio
         </div>
       </div>
 
+      {onBulkMarksChange && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 px-3 py-2 text-xs">
+          <span className="font-medium text-slate-700 dark:text-slate-300">
+            Bulk Assign Marks ({filteredSelectedIds.length} selected in current filter):
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-1">
+              <span>+</span>
+              <Input
+                type="number"
+                min={1}
+                value={bulkMarks}
+                onChange={(e) => setBulkMarks(Math.max(1, Number(e.target.value) || 1))}
+                className="w-16 h-7 text-xs text-center"
+              />
+            </label>
+            <label className="flex items-center gap-1">
+              <span>-</span>
+              <Input
+                type="number"
+                min={0}
+                value={bulkNegMarks}
+                onChange={(e) => setBulkNegMarks(Math.max(0, Number(e.target.value) || 0))}
+                className="w-16 h-7 text-xs text-center"
+              />
+            </label>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={filteredSelectedIds.length === 0}
+              onClick={() => onBulkMarksChange(filteredSelectedIds, bulkMarks, bulkNegMarks)}
+              className="h-7 text-xs rounded-lg"
+            >
+              Apply to Filtered Selected
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-96 overflow-y-auto border rounded-xl border-slate-200 dark:border-slate-800 px-2">
         {filteredQuestions.length === 0 ? (
           <div className="py-8 text-center text-sm text-slate-500">
@@ -165,14 +227,21 @@ export function QuestionPoolPicker({ questions, selectedIds, onChange }: Questio
           filteredQuestions.map((q) => {
             const checked = selectedSet.has(q.id)
             const catLabel = q.categoryId ? categoryNameMap.get(q.categoryId) : null
+            const cfg = questionMarks?.[q.id] ?? {
+              marks: q.marks,
+              negativeMarks: q.negativeMarks ?? 0,
+            }
+
             return (
-              <button
+              <div
                 key={q.id}
-                type="button"
-                onClick={() => toggleOne(q.id)}
-                className="w-full flex items-center justify-between py-2.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-lg text-left transition-colors"
+                className="w-full flex flex-col sm:flex-row sm:items-center justify-between py-2.5 px-2 hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-lg gap-2 transition-colors"
               >
-                <div className="flex items-center gap-3 min-w-0 pr-3">
+                <button
+                  type="button"
+                  onClick={() => toggleOne(q.id)}
+                  className="flex items-center gap-3 min-w-0 pr-3 text-left flex-1"
+                >
                   {checked ? (
                     <CheckSquare className="h-4 w-4 text-blue-600 shrink-0" />
                   ) : (
@@ -184,11 +253,46 @@ export function QuestionPoolPicker({ questions, selectedIds, onChange }: Questio
                     </p>
                     <p className="text-xs text-slate-500 truncate">
                       {catLabel || 'General'}
-                      {q.topic ? ` • ${q.topic}` : ''} • {q.marks} marks
+                      {q.topic ? ` • ${q.topic}` : ''} • +{cfg.marks} / -{cfg.negativeMarks} marks
                     </p>
                   </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                </button>
+
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  {checked && onMarksChange && (
+                    <div className="flex items-center gap-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1">
+                      <span className="text-emerald-600 font-semibold">+</span>
+                      <input
+                        type="number"
+                        min={1}
+                        aria-label={`Marks for ${q.title}`}
+                        value={cfg.marks}
+                        onChange={(e) =>
+                          onMarksChange(
+                            q.id,
+                            Math.max(1, Number(e.target.value) || 1),
+                            cfg.negativeMarks
+                          )
+                        }
+                        className="w-12 bg-transparent text-center font-medium focus:outline-none"
+                      />
+                      <span className="text-red-500 font-semibold">-</span>
+                      <input
+                        type="number"
+                        min={0}
+                        aria-label={`Negative marks for ${q.title}`}
+                        value={cfg.negativeMarks}
+                        onChange={(e) =>
+                          onMarksChange(
+                            q.id,
+                            cfg.marks,
+                            Math.max(0, Number(e.target.value) || 0)
+                          )
+                        }
+                        className="w-12 bg-transparent text-center font-medium focus:outline-none"
+                      />
+                    </div>
+                  )}
                   <Badge variant="secondary" className="text-[11px]">
                     {q.type.replace('_', ' ')}
                   </Badge>
@@ -196,7 +300,7 @@ export function QuestionPoolPicker({ questions, selectedIds, onChange }: Questio
                     {q.difficulty}
                   </Badge>
                 </div>
-              </button>
+              </div>
             )
           })
         )}
