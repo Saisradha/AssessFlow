@@ -1,5 +1,17 @@
 # Deployment Guide
 
+## Hosted AssessFlow
+
+[Student and administrator sign-in](https://assessflow-eight.vercel.app/auth/signin)
+
+The production deployment uses Vercel Hobby and a separate Supabase PostgreSQL project in Mumbai. The production environment holds the database connection and session secret. The question bank contains 60 questions. The campus placement assessment starts in draft with 10 questions per paper.
+
+1. In **Candidates**, import an Excel workbook with `rollNumber` and `name` in the first row. The import downloads credentials for the accounts it creates.
+2. In **Assessments**, open the draft, grant candidate access and select **Go Live**. For ten students and a paper of ten questions, select at least 50 questions. The allocation cap applies to consecutive groups of ten starts.
+3. After **End Exam**, select **View results**. **Publish Results** releases scores to students. Admins can review webcam flag photos from the monitor and result details.
+
+Set `COMPILER_SNAPSHOT_ID` to the Mumbai Vercel Sandbox snapshot containing GCC, G++, Java, Mono, Node.js and Python. Each run creates an isolated VM with network access disabled, compiles the solution once, runs test inputs and stops the VM. Without a configured snapshot, the development runner uses Wandbox. Vercel Hobby enforces usage limits. [Vercel pricing](https://vercel.com/pricing)
+
 ## Architecture Overview
 
 AssessFlow supports two primary deployment configurations:
