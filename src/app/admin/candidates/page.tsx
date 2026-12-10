@@ -37,6 +37,61 @@ export default function AdminCandidatesPage() {
   const [resetTarget, setResetTarget] = useState<{ id: string; rollNumber: string } | null>(null)
   const [resetPwd, setResetPwd] = useState('')
 
+  const [importReport, setImportReport] = useState('')
+  const [importing, setImporting] = useState(false)
+  async function importWorkbook(file: File) {
+    setImporting(true)
+    setImportReport('Reading workbook...')
+    let added = 0
+    const issues: string[] = []
+    try {
+      const {Workbook} = await import('exceljs')
+      const workbook = new Workbook()
+      await workbook.xlsx.load(await file.arrayBuffer())
+      const credentials = new Workbook()
+      const accounts = credentials.addWorksheet('New accounts')
+      accounts.addRow(['rollNumber','password'])
+      const sheet = workbook.worksheets[0]
+      if (!sheet) throw new Error('The workbook has no worksheets.')
+      const fields = new Map<string, number>()
+      sheet.getRow(1).eachCell((cell, index) => fields.set(cell.text.trim().toLowerCase(), index))
+      if (!fields.has('rollnumber') || !fields.has('name')) throw new Error('First row must contain rollNumber and name.')
+      for (let n = 2; n <= sheet.rowCount; n++) {
+        const row = sheet.getRow(n)
+        if (!row.hasValues) continue
+        const data = Object.fromEntries(['rollNumber','name','branch','section','email','password','graduationYear'].map(key => [key, fields.has(key.toLowerCase()) ? row.getCell(fields.get(key.toLowerCase())!).text.trim() : '']))
+        const response = await fetch('/api/admin/candidates', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)})
+        if (response.ok) {
+          const saved = await response.json()
+          accounts.addRow([saved.student.rollNumber,saved.generatedPassword])
+          added++
+        }
+        else issues.push('Row ' + n + ': ' + (await response.json()).error)
+        setImportReport(added + ' added. Processing row ' + n)
+      }
+      if (added) {
+        const url = URL.createObjectURL(new Blob([await credentials.xlsx.writeBuffer()]))
+        const link = document.createElement('a')
+        link.href = url
+        link.download = 'new-student-credentials.xlsx'
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(url),1000)
+      }
+    } catch (error) { issues.push(error instanceof Error ? error.message : 'Import interrupted') }
+    finally {
+      setImportReport([added + ' students added.', ...issues].join('\n'))
+      setImporting(false)
+      await loadCandidates()
+    }
+  }
+  async function deleteCandidate(id: string, roll: string) {
+    if (!window.confirm('Permanently delete ' + roll + ', including answers, attempts, results and flag photos?')) return
+    try {
+      const response = await fetch('/api/admin/candidates/' + id, {method:'DELETE'})
+      if (!response.ok) throw new Error('Delete failed')
+      await loadCandidates()
+    } catch { toast({variant:'destructive',title:'Could not delete student'}) }
+  }
   const loadCandidates = useCallback(async () => {
     const params = new URLSearchParams({ limit: '100' })
     if (search) params.set('search', search)
@@ -129,6 +184,9 @@ export default function AdminCandidatesPage() {
             {total} registered candidates. Students log in strictly with credentials issued here.
           </p>
         </div>
+        <div><label className="block text-sm font-medium">Import Excel (.xlsx)<input disabled={importing} type="file" accept=".xlsx" className="block" onChange={event => { const file = event.target.files?.[0]; event.target.value=''; if (file) void importWorkbook(file) }} /></label>
+          <small>First sheet headers: rollNumber, name. Optional: email, branch, section, graduationYear, password.</small>
+          <pre role="status" className="max-h-32 overflow-auto whitespace-pre-wrap">{importReport}</pre></div>
         <Button onClick={() => setShowAdd((v) => !v)} className="rounded-xl gap-2 h-11">
           <UserPlus className="h-4 w-4" />
           {showAdd ? 'Close Form' : 'Add Candidate'}
@@ -278,6 +336,7 @@ export default function AdminCandidatesPage() {
                             {active ? <ShieldOff className="h-3.5 w-3.5" /> : <ShieldCheck className="h-3.5 w-3.5" />}
                             {active ? 'Disable' : 'Enable'}
                           </Button>
+                          <Button size="sm" variant="destructive" onClick={() => deleteCandidate(s.id,s.rollNumber)}>Delete</Button>
                         </div>
                       </td>
                     </tr>

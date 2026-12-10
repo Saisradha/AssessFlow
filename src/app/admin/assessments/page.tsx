@@ -182,6 +182,7 @@ export default function AdminAssessmentsPage() {
                         End Exam
                       </Button>
                     )}
+                    {['ENDED', 'RESULTS_PUBLISHED'].includes(a.status) && <Link href={`/admin/results/${a.id}`}><Button variant="outline">View results</Button></Link>}
                     {(a.status === 'ENDED' || a.status === 'LIVE') && (
                       <Button
                         size="sm"

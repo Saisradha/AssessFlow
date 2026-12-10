@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
     }),
     prisma.proctoringEvent.findMany({
       where: { attempt: { assessment: { organizationId: orgId } } },
-      include: {
+      select: {id:true,eventType:true,createdAt:true,
         attempt: {
           include: {
             student: { select: { name: true, rollNumber: true } },

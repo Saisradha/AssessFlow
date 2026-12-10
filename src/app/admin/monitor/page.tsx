@@ -40,6 +40,7 @@ interface MonitorData {
   attempts: MonitorAttempt[]
   recentEvents: Array<{
     id: string
+    metadata?: string
     eventType: string
     createdAt: string
     attempt: {
@@ -414,9 +415,10 @@ function MonitorContent() {
                     <p className="text-slate-500">{ev.attempt.assessment.title}</p>
                   </div>
                   <div className="text-right">
-                    <Badge variant="outline" className="text-amber-700 border-amber-300">
-                      {ev.eventType}
+                    <Badge variant="outline" className={ev.eventType === 'SUSPICIOUS_ACTIVITY' ? 'text-red-700 border-red-400' : 'text-amber-700 border-amber-300'}>
+                      {ev.eventType === 'SUSPICIOUS_ACTIVITY' ? 'Red flag: dark camera frame' : 'Yellow flag: ' + ev.eventType}
                     </Badge>
+                    {ev.eventType === 'SUSPICIOUS_ACTIVITY' && <details><summary>Review photo</summary><img loading="lazy" src={'/api/admin/flag-photo/'+ev.id} width={240} alt="Camera frame recorded at alert time" /></details>}
                     <p className="text-[11px] text-slate-400 mt-0.5">
                       {new Date(ev.createdAt).toLocaleTimeString()}
                     </p>

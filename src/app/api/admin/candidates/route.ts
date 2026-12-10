@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { getApiAdmin } from '@/lib/session'
@@ -74,7 +75,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'A student with this roll number already exists' }, { status: 409 })
     }
 
-    const rawPassword = password && String(password).length >= 6 ? String(password) : `${cleanRoll.toLowerCase()}123`
+    const rawPassword = password && String(password).length >= 6 ? String(password) : randomBytes(15).toString('base64url')
     const passwordHash = await hashPassword(rawPassword)
 
     const student = await prisma.student.create({

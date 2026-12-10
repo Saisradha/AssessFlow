@@ -48,6 +48,7 @@ export async function GET(
               section: true,
             },
           },
+          proctoringEvents: {where:{eventType:'SUSPICIOUS_ACTIVITY'}, select:{id:true,createdAt:true}},
           _count: { select: { proctoringEvents: true } },
         },
       },

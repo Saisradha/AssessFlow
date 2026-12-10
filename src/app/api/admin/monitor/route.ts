@@ -62,6 +62,7 @@ export async function GET(request: NextRequest) {
         select: { questionId: true },
       },
       proctoringEvents: {
+        select:{id:true,eventType:true,createdAt:true},
         orderBy: { createdAt: 'desc' },
         take: 10,
       },
@@ -136,7 +137,7 @@ export async function GET(request: NextRequest) {
         },
       },
     },
-    include: {
+    select: {id:true,eventType:true,createdAt:true,
       attempt: {
         include: {
           student: { select: { name: true, rollNumber: true } },

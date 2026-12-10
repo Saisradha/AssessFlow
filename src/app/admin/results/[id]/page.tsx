@@ -24,6 +24,7 @@ interface ResultEntry {
       branch: string | null
       section: string | null
     }
+    proctoringEvents: {id:string; createdAt:string}[]
     _count: { proctoringEvents: number }
   }
 }
@@ -167,6 +168,7 @@ export default function AssessmentResultDetailPage() {
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-500">
                       {r.attempt._count.proctoringEvents} flag(s)
+                      {r.attempt.proctoringEvents.map(ev => <details key={ev.id}><summary>Red flag photo · {new Date(ev.createdAt).toLocaleTimeString()}</summary><img loading="lazy" src={'/api/admin/flag-photo/'+ev.id} alt="Dark camera frame for review" width={240} /></details>)}
                     </td>
                   </tr>
                 ))

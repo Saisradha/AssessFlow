@@ -155,7 +155,7 @@ export default function CreateAssessmentPage() {
                   value={questionsPerStudent}
                   onChange={(e) => setQuestionsPerStudent(Number(e.target.value))}
                 />
-                <p className="text-[11px] text-slate-500">0 = serve all pool questions</p>
+                <p className="text-[11px] text-slate-500">For 10 students, select at least {5 * (questionsPerStudent || selectedIds.length)} pool questions. Each question can appear twice per group.</p>
               </div>
               <div className="space-y-1.5">
                 <Label>Candidate Access</Label>
