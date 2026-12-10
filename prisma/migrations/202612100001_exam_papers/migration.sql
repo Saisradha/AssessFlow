@@ -1,0 +1,5 @@
+ALTER TABLE "Assessment" ADD COLUMN IF NOT EXISTS "questionsPerStudent" INTEGER,
+  ADD COLUMN IF NOT EXISTS "shuffleQuestions" BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS "shuffleOptions" BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE "Attempt" ADD COLUMN IF NOT EXISTS "assignedQuestionIds" TEXT,
+  ADD COLUMN IF NOT EXISTS "visitedQuestionIds" TEXT;

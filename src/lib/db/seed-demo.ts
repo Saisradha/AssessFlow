@@ -1,6 +1,8 @@
+import {additionalQuestions} from './additional-questions'
 import { prisma } from '@/lib/db'
 
-const BANK_QUESTIONS = [
+export const BANK_QUESTIONS = [
+  ...additionalQuestions,
   // --- DATA STRUCTURES & ALGORITHMS ---
   {
     type: 'MCQ_SINGLE' as const,
