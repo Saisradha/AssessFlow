@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/components/ui/use-toast'
 import { QUESTION_CATEGORIES } from '@/lib/constants'
-import { Plus, Trash2, Search, CheckCircle2, Code2, HelpCircle } from 'lucide-react'
+import { Plus, Trash2, Search, CheckCircle2, Code2, HelpCircle, Pencil, Save } from 'lucide-react'
 
 interface QuestionRow {
   id: string
@@ -31,8 +31,13 @@ export default function AdminQuestionsPage() {
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('ALL')
   const [showForm, setShowForm] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
 
-  // New question state
+  // Inline mark edits keyed by question id
+  const [markDrafts, setMarkDrafts] = useState<Record<string, { marks: number; negativeMarks: number }>>({})
+  const [savingMarkId, setSavingMarkId] = useState<string | null>(null)
+
+  // Form state
   const [qType, setQType] = useState('MCQ_SINGLE')
   const [qTitle, setQTitle] = useState('')
   const [qDesc, setQDesc] = useState('')
@@ -59,7 +64,15 @@ export default function AdminQuestionsPage() {
     const res = await fetch(`/api/admin/questions?${params.toString()}`, { cache: 'no-store' })
     if (res.ok) {
       const json = await res.json()
-      setQuestions(json.questions || [])
+      const list: QuestionRow[] = json.questions || []
+      setQuestions(list)
+      setMarkDrafts((prev) => {
+        const next: Record<string, { marks: number; negativeMarks: number }> = {}
+        for (const q of list) {
+          next[q.id] = prev[q.id] ?? { marks: q.marks, negativeMarks: q.negativeMarks }
+        }
+        return next
+      })
     }
   }, [search, typeFilter])
 
@@ -67,7 +80,51 @@ export default function AdminQuestionsPage() {
     loadQuestions()
   }, [loadQuestions])
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const resetForm = () => {
+    setEditingId(null)
+    setQType('MCQ_SINGLE')
+    setQTitle('')
+    setQDesc('')
+    setQDifficulty('MEDIUM')
+    setQMarks(4)
+    setQNegMarks(1)
+    setQCategory('dsa')
+    setQTopic('')
+    setOptions([
+      { text: '', isCorrect: true },
+      { text: '', isCorrect: false },
+      { text: '', isCorrect: false },
+      { text: '', isCorrect: false },
+    ])
+    setNumAnswer('')
+    setTcInput('1 2 3')
+    setTcExpected('6')
+  }
+
+  const startEditing = (q: QuestionRow) => {
+    setEditingId(q.id)
+    setQType(q.type)
+    setQTitle(q.title)
+    setQDesc(q.description || '')
+    setQDifficulty(q.difficulty)
+    setQMarks(q.marks)
+    setQNegMarks(q.negativeMarks)
+    setQCategory(q.categoryId || 'dsa')
+    setQTopic(q.topic || '')
+    if (q.type === 'NUMERICAL') {
+      setNumAnswer(q.options[0]?.text || '')
+    } else if (q.options.length > 0) {
+      setOptions(q.options.map((o) => ({ text: o.text, isCorrect: o.isCorrect })))
+    }
+    if (q.testCases.length > 0) {
+      setTcInput(q.testCases[0].input || '')
+      setTcExpected(q.testCases[0].expectedOutput || '')
+    }
+    setShowForm(true)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const handleSaveForm = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!qTitle.trim()) return
 
@@ -93,8 +150,10 @@ export default function AdminQuestionsPage() {
 
     setSaving(true)
     try {
-      const res = await fetch('/api/admin/questions', {
-        method: 'POST',
+      const url = editingId ? `/api/admin/questions/${editingId}` : '/api/admin/questions'
+      const method = editingId ? 'PATCH' : 'POST'
+      const res = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           type: qType,
@@ -107,13 +166,16 @@ export default function AdminQuestionsPage() {
           topic: qTopic,
           options: payloadOptions,
           testCases: payloadTestCases,
+          syncAssessments: true,
         }),
       })
       const json = await res.json()
-      if (!res.ok) throw new Error(json.error || 'Failed to create question')
-      toast({ title: 'Question added', description: qTitle })
-      setQTitle('')
-      setQDesc('')
+      if (!res.ok) throw new Error(json.error || 'Failed to save question')
+      toast({
+        title: editingId ? 'Question updated' : 'Question added',
+        description: `${qTitle} (+${qMarks} / -${qNegMarks} marks)`,
+      })
+      resetForm()
       setShowForm(false)
       await loadQuestions()
     } catch (err) {
@@ -124,6 +186,38 @@ export default function AdminQuestionsPage() {
       })
     } finally {
       setSaving(false)
+    }
+  }
+
+  const saveQuickMarks = async (q: QuestionRow) => {
+    const draft = markDrafts[q.id]
+    if (!draft) return
+    setSavingMarkId(q.id)
+    try {
+      const res = await fetch(`/api/admin/questions/${q.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          marks: Math.max(1, Number(draft.marks) || 1),
+          negativeMarks: Math.max(0, Number(draft.negativeMarks) || 0),
+          syncAssessments: true,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'Failed to update marks')
+      toast({
+        title: 'Marks Updated',
+        description: `"${q.title}" set to +${json.question.marks} / -${json.question.negativeMarks} marks.`,
+      })
+      await loadQuestions()
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Update failed',
+        description: err instanceof Error ? err.message : 'Error',
+      })
+    } finally {
+      setSavingMarkId(null)
     }
   }
 
@@ -143,9 +237,22 @@ export default function AdminQuestionsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Question Bank</h1>
-          <p className="text-slate-500 mt-1">Manage MCQs, numerical, and programming problems.</p>
+          <p className="text-slate-500 mt-1">
+            Create, edit, and assign marks or negative marks for MCQs, numerical, and programming problems.
+          </p>
         </div>
-        <Button onClick={() => setShowForm((v) => !v)} className="rounded-xl gap-2 h-11">
+        <Button
+          onClick={() => {
+            if (showForm) {
+              setShowForm(false)
+              resetForm()
+            } else {
+              resetForm()
+              setShowForm(true)
+            }
+          }}
+          className="rounded-xl gap-2 h-11"
+        >
           <Plus className="h-4 w-4" />
           {showForm ? 'Close Builder' : 'Add Question'}
         </Button>
@@ -154,18 +261,25 @@ export default function AdminQuestionsPage() {
       {showForm && (
         <Card className="bg-white dark:bg-slate-900 border-blue-200 dark:border-blue-900">
           <CardHeader>
-            <CardTitle className="text-lg">New Question</CardTitle>
-            <CardDescription>Add a question directly to the Question Bank</CardDescription>
+            <CardTitle className="text-lg">
+              {editingId ? 'Edit Question & Marks' : 'New Question'}
+            </CardTitle>
+            <CardDescription>
+              {editingId
+                ? 'Update question details, options, or assigned marks'
+                : 'Add a question directly to the Question Bank'}
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleCreate} className="space-y-4">
+            <form onSubmit={handleSaveForm} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-4">
                 <div className="space-y-1.5">
                   <Label>Type</Label>
                   <select
                     value={qType}
+                    disabled={Boolean(editingId)}
                     onChange={(e) => setQType(e.target.value)}
-                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-60"
                   >
                     <option value="MCQ_SINGLE">Single Choice MCQ</option>
                     <option value="MCQ_MULTIPLE">Multiple Choice MCQ</option>
@@ -187,11 +301,11 @@ export default function AdminQuestionsPage() {
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Marks</Label>
+                  <Label>Marks (+)</Label>
                   <Input type="number" min={1} value={qMarks} onChange={(e) => setQMarks(Number(e.target.value))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Negative Marks</Label>
+                  <Label>Negative Marks (-)</Label>
                   <Input type="number" min={0} value={qNegMarks} onChange={(e) => setQNegMarks(Number(e.target.value))} />
                 </div>
               </div>
@@ -322,9 +436,24 @@ export default function AdminQuestionsPage() {
                 </div>
               )}
 
-              <Button type="submit" disabled={saving} className="rounded-xl">
-                {saving ? 'Saving...' : 'Save Question'}
-              </Button>
+              <div className="flex gap-2">
+                <Button type="submit" disabled={saving} className="rounded-xl">
+                  {saving ? 'Saving...' : editingId ? 'Update Question' : 'Save Question'}
+                </Button>
+                {editingId && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="rounded-xl"
+                    onClick={() => {
+                      resetForm()
+                      setShowForm(false)
+                    }}
+                  >
+                    Cancel Edit
+                  </Button>
+                )}
+              </div>
             </form>
           </CardContent>
         </Card>
@@ -363,59 +492,119 @@ export default function AdminQuestionsPage() {
             No questions match your filter.
           </Card>
         ) : (
-          questions.map((q) => (
-            <Card key={q.id} className="bg-white dark:bg-slate-900">
-              <CardContent className="p-5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                <div className="space-y-2 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Badge variant="secondary">{q.type.replace('_', ' ')}</Badge>
-                    <Badge variant="outline">{q.difficulty}</Badge>
-                    <span className="text-xs text-slate-500">
-                      +{q.marks} / -{q.negativeMarks} marks
-                    </span>
-                    {q.topic && <span className="text-xs text-blue-600">{q.topic}</span>}
+          questions.map((q) => {
+            const draft = markDrafts[q.id] ?? { marks: q.marks, negativeMarks: q.negativeMarks }
+            const marksChanged = draft.marks !== q.marks || draft.negativeMarks !== q.negativeMarks
+
+            return (
+              <Card key={q.id} className="bg-white dark:bg-slate-900">
+                <CardContent className="p-5 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+                  <div className="space-y-2 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Badge variant="secondary">{q.type.replace('_', ' ')}</Badge>
+                      <Badge variant="outline">{q.difficulty}</Badge>
+                      <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                        +{q.marks} / -{q.negativeMarks} marks
+                      </span>
+                      {q.topic && <span className="text-xs text-blue-600">{q.topic}</span>}
+                    </div>
+                    <h3 className="font-semibold text-slate-900 dark:text-white">{q.title}</h3>
+                    {q.description && (
+                      <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-line">
+                        {q.description}
+                      </p>
+                    )}
+                    {q.options.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {q.options.map((o) => (
+                          <span
+                            key={o.id}
+                            className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md border ${
+                              o.isCorrect
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                            }`}
+                          >
+                            {o.isCorrect && <CheckCircle2 className="h-3 w-3" />}
+                            {o.text}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {q.testCases.length > 0 && (
+                      <div className="flex items-center gap-2 text-xs text-slate-500 pt-1">
+                        <Code2 className="h-3.5 w-3.5" />
+                        {q.testCases.length} automated test case(s)
+                      </div>
+                    )}
                   </div>
-                  <h3 className="font-semibold text-slate-900 dark:text-white">{q.title}</h3>
-                  {q.description && (
-                    <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-line">
-                      {q.description}
-                    </p>
-                  )}
-                  {q.options.length > 0 && (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {q.options.map((o) => (
-                        <span
-                          key={o.id}
-                          className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md border ${
-                            o.isCorrect
-                              ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300'
-                              : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                          }`}
-                        >
-                          {o.isCorrect && <CheckCircle2 className="h-3 w-3" />}
-                          {o.text}
-                        </span>
-                      ))}
+
+                  {/* Quick Marks Assignment + Edit + Delete */}
+                  <div className="flex flex-wrap items-center gap-2 shrink-0 bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-800">
+                    <div className="flex items-center gap-1 text-xs">
+                      <span className="text-slate-500 font-medium">+</span>
+                      <Input
+                        type="number"
+                        min={1}
+                        aria-label="Question marks"
+                        value={draft.marks}
+                        onChange={(e) =>
+                          setMarkDrafts((prev) => ({
+                            ...prev,
+                            [q.id]: { ...draft, marks: Number(e.target.value) },
+                          }))
+                        }
+                        className="w-16 h-8 text-xs text-center"
+                      />
                     </div>
-                  )}
-                  {q.testCases.length > 0 && (
-                    <div className="flex items-center gap-2 text-xs text-slate-500 pt-1">
-                      <Code2 className="h-3.5 w-3.5" />
-                      {q.testCases.length} automated test case(s)
+                    <div className="flex items-center gap-1 text-xs">
+                      <span className="text-slate-500 font-medium">-</span>
+                      <Input
+                        type="number"
+                        min={0}
+                        aria-label="Negative marks"
+                        value={draft.negativeMarks}
+                        onChange={(e) =>
+                          setMarkDrafts((prev) => ({
+                            ...prev,
+                            [q.id]: { ...draft, negativeMarks: Number(e.target.value) },
+                          }))
+                        }
+                        className="w-16 h-8 text-xs text-center"
+                      />
                     </div>
-                  )}
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-red-600 hover:text-red-700 hover:bg-red-50 shrink-0"
-                  onClick={() => handleDelete(q.id)}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </CardContent>
-            </Card>
-          ))
+                    <Button
+                      size="sm"
+                      variant={marksChanged ? 'default' : 'outline'}
+                      disabled={!marksChanged || savingMarkId === q.id}
+                      onClick={() => saveQuickMarks(q)}
+                      className="h-8 text-xs rounded-lg gap-1"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      {savingMarkId === q.id ? 'Saving...' : 'Save Marks'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => startEditing(q)}
+                      className="h-8 text-xs rounded-lg gap-1"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 text-red-600 hover:text-red-700 hover:bg-red-50"
+                      onClick={() => handleDelete(q.id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })
         )}
       </div>
     </div>
