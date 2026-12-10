@@ -32,6 +32,7 @@ const schema = z
   .object({
     name: z.string().optional(),
     email: z.string().email('Please enter a valid email'),
+    bootstrapToken: z.string().optional(),
     password: z.string().min(6, 'Password must be at least 6 characters'),
     mode: z.enum(['signin', 'signup']),
   })
@@ -241,6 +242,7 @@ function AdminSignInContent() {
               </div>
 
               <div className="space-y-1.5">
+                {mode === 'signup' && <label className="block text-sm">First administrator setup token<Input type="password" {...register('bootstrapToken')} autoComplete="off" /></label>}
                 <Label htmlFor="password">Password</Label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -280,20 +282,9 @@ function AdminSignInContent() {
           </CardContent>
 
           <CardFooter className="flex-col items-center gap-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 rounded-b-2xl py-4">
-            <button
-              type="button"
-              onClick={() => {
-                setValue('mode', 'signin')
-                setValue('email', 'admin@example.com', { shouldValidate: true })
-                setValue('password', 'admin123', { shouldValidate: true })
-              }}
-              className="text-xs text-slate-600 dark:text-slate-300 hover:text-blue-600"
-            >
-              Demo: <span className="font-mono bg-white dark:bg-slate-900 border px-2 py-1 rounded-md">admin@example.com / admin123</span>
-            </button>
-            <Link href="/auth/signin" className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400">
+            <Link href="/" className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400">
               <ArrowLeft className="h-3 w-3" />
-              Back to unified sign in
+              Back to Home
             </Link>
           </CardFooter>
         </Card>

@@ -6,7 +6,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const admin = await getServerAdmin()
 
   if (!admin) {
-    redirect('/auth/signin')
+    redirect('/auth/admin-signin')
   }
 
   return (

@@ -65,7 +65,7 @@ export function PortalHeader({ portal, userName, userSubtitle }: PortalHeaderPro
     setSigningOut(true)
     try {
       await fetch('/api/auth/signout', { method: 'POST' })
-      router.push('/auth/signin')
+      router.push(portal === 'admin' ? '/auth/admin-signin' : '/')
       router.refresh()
     } finally {
       setSigningOut(false)
