@@ -1,6 +1,6 @@
 'use client'
 
-import { ExamProctor } from '@/components/exam-proctor'
+import { ExamProctor, PreExamSystemCheck } from '@/components/exam-proctor'
 import { memo, useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -77,6 +77,7 @@ interface ExamPayload {
     id: string
     status: string
     serverRemainingSeconds: number
+    proctoringCount?: number
     answers: Array<{
       questionId: string
       selectedOptionId: string | null
@@ -190,6 +191,8 @@ export default function StudentExaminationPage() {
   const lastRun = useRef<Record<string,{language:string;code:string}>>({})
   const [pendingSaves, setPendingSaves] = useState(0)
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([])
+  const [systemReady, setSystemReady] = useState(false)
+  const proctorStreamRef = useRef<MediaStream | null>(null)
 
   const seenAnnRef = useRef<Set<string>>(new Set())
   const debounceTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
@@ -312,10 +315,27 @@ export default function StudentExaminationPage() {
     return () => clearInterval(hb)
   }, [attemptStatus, id, router, toast])
 
+  const handleSystemCheckChange = useCallback((ready: boolean, stream: MediaStream | null) => {
+    setSystemReady(ready)
+    proctorStreamRef.current = stream
+  }, [])
+
   const startExam = async () => {
+    if (!systemReady) {
+      toast({
+        variant: 'destructive',
+        title: 'System Check Required',
+        description: 'Please allow Camera & Microphone access before starting.',
+      })
+      return
+    }
     setStarting(true)
     try {
-      if (!document.fullscreenElement) await document.documentElement.requestFullscreen()
+      try {
+        if (!document.fullscreenElement) await document.documentElement.requestFullscreen()
+      } catch {
+        // ExamProctor enforces fullscreen inside the active workspace
+      }
       const res = await fetch(`/api/student/examinations/${id}/start`, { method: 'POST' })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || 'Cannot start exam')
@@ -598,9 +618,11 @@ export default function StudentExaminationPage() {
                 </ol>
               </div>
 
+              <PreExamSystemCheck onReadyChange={handleSystemCheckChange} />
+
               <Button
                 onClick={startExam}
-                disabled={!isLive || starting}
+                disabled={!isLive || !systemReady || starting}
                 className="w-full h-12 rounded-xl text-base font-semibold bg-blue-700 hover:bg-blue-800 text-white gap-2"
               >
                 {starting ? (
@@ -608,13 +630,15 @@ export default function StudentExaminationPage() {
                     <Loader2 className="h-5 w-5 animate-spin" />
                     Initializing Candidate Paper...
                   </>
-                ) : isLive ? (
+                ) : !isLive ? (
+                  'Examination Not Live Yet'
+                ) : !systemReady ? (
+                  'Complete Camera & Microphone Check Above to Start'
+                ) : (
                   <>
                     <Play className="h-5 w-5" />
                     I am ready to begin — Start Test
                   </>
-                ) : (
-                  'Examination Not Live Yet'
                 )}
               </Button>
             </CardContent>
@@ -676,7 +700,11 @@ export default function StudentExaminationPage() {
               {saveFailed ? 'Save failed' : pendingSaves > 0 ? 'Syncing' : 'Synced'}
             </span>
 
-            <ExamProctor examId={id} />
+            <ExamProctor
+              examId={id}
+              initialStream={proctorStreamRef.current}
+              initialFlagCount={exam.attempt?.proctoringCount ?? 0}
+            />
             <ExamTimer syncedSeconds={syncedSeconds} />
 
             <Button

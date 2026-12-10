@@ -5,6 +5,16 @@ import { finalizeAndEvaluateAttempt } from '@/lib/evaluation'
 
 export const dynamic = 'force-dynamic'
 
+const ALLOWED_EVENTS = new Set([
+  'TAB_SWITCH',
+  'WINDOW_BLUR',
+  'FULLSCREEN_EXIT',
+  'DEVTOOLS_SHORTCUT',
+  'COPY_PASTE',
+  'MULTIPLE_SESSION',
+  'SUSPICIOUS_ACTIVITY',
+])
+
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -51,22 +61,27 @@ export async function POST(
     // empty body allowed
   }
 
-  if (
-    eventType &&
-    ['TAB_SWITCH', 'WINDOW_BLUR', 'FULLSCREEN_EXIT', 'DEVTOOLS_SHORTCUT', 'COPY_PASTE', 'MULTIPLE_SESSION', 'SUSPICIOUS_ACTIVITY'].includes(
-      eventType
-    ) &&
-    attempt.status === 'IN_PROGRESS'
-  ) {
-    if (typeof metadata !== 'string' || (eventType === 'SUSPICIOUS_ACTIVITY'
-      ? metadata.length > 60000 || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(metadata)
-      : metadata.length > 250)) return NextResponse.json({error:'Invalid event'}, {status:400})
-    await prisma.proctoringEvent.create({
+  let recordedFlag: { id: string; eventType: string; createdAt: Date } | null = null
+
+  if (eventType && ALLOWED_EVENTS.has(eventType) && attempt.status === 'IN_PROGRESS') {
+    const safeMetadata = typeof metadata === 'string' ? metadata : ''
+    const isJpegDataUrl = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(safeMetadata)
+
+    if (eventType === 'SUSPICIOUS_ACTIVITY' && safeMetadata.startsWith('data:image/')) {
+      if (!isJpegDataUrl || safeMetadata.length > 80000) {
+        return NextResponse.json({ error: 'Invalid camera snapshot' }, { status: 400 })
+      }
+    } else if (safeMetadata.length > 250) {
+      return NextResponse.json({ error: 'Invalid event metadata' }, { status: 400 })
+    }
+
+    recordedFlag = await prisma.proctoringEvent.create({
       data: {
         attemptId: attempt.id,
         eventType: eventType as any,
-        metadata: metadata ?? null,
+        metadata: safeMetadata || null,
       },
+      select: { id: true, eventType: true, createdAt: true },
     })
   }
 
@@ -95,10 +110,16 @@ export async function POST(
     })
   }
 
+  const totalFlags = await prisma.proctoringEvent.count({
+    where: { attemptId: attempt.id },
+  })
+
   return NextResponse.json({
     attemptStatus: currentStatus,
     assessmentStatus: attempt.assessment.status,
     serverRemainingSeconds,
     announcements: attempt.assessment.announcements,
+    recordedFlag,
+    totalFlags,
   })
 }

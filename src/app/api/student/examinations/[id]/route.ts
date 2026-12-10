@@ -73,6 +73,9 @@ export async function GET(
           submittedAt: true,
         },
       },
+      _count: {
+        select: { proctoringEvents: true },
+      },
     },
   })
 
@@ -131,6 +134,7 @@ export async function GET(
           startedAt: attempt.startedAt,
           submittedAt: attempt.submittedAt,
           serverRemainingSeconds,
+          proctoringCount: attempt._count.proctoringEvents,
           answers: attempt.answers,
           codeSubmissions: attempt.codeSubmissions,
         }
