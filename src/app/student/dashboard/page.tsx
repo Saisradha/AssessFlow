@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { startDashboardPolling } from '@/lib/dashboard-polling'
 import { Card, CardContent, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -46,24 +47,20 @@ interface DashboardResponse {
 export default function StudentDashboard() {
   const [data, setData] = useState<DashboardResponse | null>(null)
   const [loading, setLoading] = useState(true)
+  const [syncFailed, setSyncFailed] = useState(false)
 
-  const loadDashboard = useCallback(async () => {
-    try {
-      const res = await fetch('/api/student/dashboard', { cache: 'no-store' })
-      if (res.ok) {
-        const json = await res.json()
-        setData(json)
-      }
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    loadDashboard()
-    const interval = setInterval(loadDashboard, 3000)
-    return () => clearInterval(interval)
-  }, [loadDashboard])
+  useEffect(() => startDashboardPolling(document, async (signal) => {
+    const res = await fetch('/api/student/dashboard', { cache: 'no-store', signal })
+    if (!res.ok) throw new Error('Dashboard refresh failed')
+    const json: DashboardResponse = await res.json()
+    if (signal.aborted) return
+    setData(json)
+    setSyncFailed(false)
+    setLoading(false)
+  }, () => {
+    setSyncFailed(true)
+    setLoading(false)
+  }), [])
 
   const assessments = data?.assessments || []
   const liveOrInProgress = assessments.filter(
@@ -94,13 +91,13 @@ export default function StudentDashboard() {
               <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">
                 Welcome{data?.student ? `, ${data.student.name}` : ''}
               </h1>
-              <Badge variant="outline" className="gap-1.5 border-emerald-200 bg-emerald-50 text-emerald-700">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Live Sync
+              <Badge variant="outline" className="gap-1.5">
+                <span className={syncFailed ? "h-2 w-2 rounded-full bg-amber-500" : "h-2 w-2 rounded-full bg-emerald-500"} />
+                {syncFailed ? "Retrying sync" : "Live Sync"}
               </Badge>
             </div>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              {data?.student ? `Roll Number: ${data.student.rollNumber}` : 'Loading student profile...'}
+              {data?.student ? `Roll Number: ${data.student.rollNumber}` : syncFailed ? 'Student profile unavailable' : 'Loading student profile...'}
             </p>
           </div>
         </div>
@@ -160,7 +157,9 @@ export default function StudentDashboard() {
         </Card>
       </div>
 
-      {loading && !data ? (
+      {syncFailed && !data ? (
+        <Card role="status" className="p-10 text-center text-slate-500">Could not load your assessments. Retrying automatically.</Card>
+      ) : loading && !data ? (
         <Card className="p-10 text-center text-slate-500">Loading your assessments...</Card>
       ) : (
         <div className="space-y-8">
