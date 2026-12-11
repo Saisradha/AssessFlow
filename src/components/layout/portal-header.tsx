@@ -76,7 +76,7 @@ export function PortalHeader({ portal, userName, userSubtitle }: PortalHeaderPro
     <header className="sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
       <div className="container mx-auto max-w-7xl px-4 sm:px-6">
         <div className="flex h-16 items-center justify-between gap-4">
-          <div className="flex items-center gap-6 overflow-x-auto">
+          <div className="flex min-w-0 items-center gap-3 lg:gap-6">
             <Link
               href={portal === 'admin' ? '/admin/dashboard' : '/student/dashboard'}
               className="flex items-center gap-2.5 shrink-0"
@@ -96,7 +96,7 @@ export function PortalHeader({ portal, userName, userSubtitle }: PortalHeaderPro
               </div>
             </Link>
 
-            <nav className="flex items-center gap-1">
+            <nav aria-label={portal === 'admin' ? 'Admin navigation' : 'Student navigation'} className="flex min-w-0 items-center gap-1 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {navItems.map((item) => {
                 const isActive =
                   pathname === item.href ||
@@ -108,7 +108,8 @@ export function PortalHeader({ portal, userName, userSubtitle }: PortalHeaderPro
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 ${
                       isActive
                         ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300'
                         : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
