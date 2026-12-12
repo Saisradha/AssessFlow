@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss'
+import colors from 'tailwindcss/colors'
 
 const config: Config = {
   darkMode: ['class'],
@@ -10,6 +11,12 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        slate: colors.stone,
+        brand: {
+          50: '#fcf2ec', 100: '#f9e2d4', 200: '#f2c3ac', 300: '#efaa8e',
+          400: '#ed9273', 500: '#d45d39', 600: '#b94221', 700: '#9b351c',
+          800: '#7b2f1c', 900: '#602b1d', 950: '#391a13',
+        },
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',
         ring: 'hsl(var(--ring))',

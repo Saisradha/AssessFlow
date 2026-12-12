@@ -60,8 +60,8 @@ const quickActions = [
     description: 'Create, edit, schedule & launch exams',
     icon: FileText,
     href: '/admin/assessments',
-    iconBg: 'bg-blue-50 dark:bg-blue-900/30',
-    iconText: 'text-blue-600 dark:text-blue-400',
+    iconBg: 'bg-brand-50 dark:bg-brand-900/30',
+    iconText: 'text-brand-600 dark:text-brand-400',
   },
   {
     title: 'Manage Candidates',
@@ -134,8 +134,8 @@ export default function AdminDashboard() {
       title: 'Total Candidates',
       value: stats?.totalCandidates ?? '—',
       icon: Users,
-      bgColor: 'bg-blue-50 dark:bg-blue-900/20',
-      textColor: 'text-blue-600 dark:text-blue-400',
+      bgColor: 'bg-brand-50 dark:bg-brand-900/20',
+      textColor: 'text-brand-600 dark:text-brand-400',
       description: 'Registered in organization',
     },
     {
@@ -190,7 +190,7 @@ export default function AdminDashboard() {
             </Button>
           </Link>
           <Link href="/admin/assessments/create">
-            <Button className="h-11 px-5 rounded-xl font-medium shadow-md shadow-blue-600/20 gap-2">
+            <Button className="h-11 px-5 rounded-xl font-medium shadow-md shadow-brand-600/20 gap-2">
               <PlusCircle className="h-4 w-4" />
               Create Assessment
             </Button>
@@ -287,7 +287,7 @@ export default function AdminDashboard() {
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       {att.status === 'IN_PROGRESS' ? (
-                        <Badge className="bg-blue-600 text-white gap-1">
+                        <Badge className="bg-brand-600 text-white gap-1">
                           <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
                           Writing
                         </Badge>

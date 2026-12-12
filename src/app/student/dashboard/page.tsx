@@ -83,7 +83,7 @@ export default function StudentDashboard() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-600/20">
+          <div className="w-12 h-12 rounded-2xl bg-brand-700 flex items-center justify-center shadow-lg shadow-brand-600/20">
             <GraduationCap className="h-6 w-6 text-white" />
           </div>
           <div>
@@ -126,8 +126,8 @@ export default function StudentDashboard() {
               <div className="text-3xl font-bold text-slate-900 dark:text-white">{upcoming.length}</div>
               <p className="text-xs text-slate-500 mt-1">Scheduled exams</p>
             </div>
-            <div className="bg-blue-50 dark:bg-blue-900/20 rounded-xl p-3">
-              <Calendar className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+            <div className="bg-brand-50 dark:bg-brand-900/20 rounded-xl p-3">
+              <Calendar className="h-6 w-6 text-brand-600 dark:text-brand-400" />
             </div>
           </CardContent>
         </Card>
@@ -176,9 +176,9 @@ export default function StudentDashboard() {
                   return (
                     <Card
                       key={item.assessment.id}
-                      className="relative overflow-hidden border-blue-200 dark:border-blue-900 bg-white dark:bg-slate-900 shadow-sm hover:shadow-lg transition-all"
+                      className="relative overflow-hidden border-brand-200 dark:border-brand-900 bg-white dark:bg-slate-900 shadow-sm hover:shadow-lg transition-all"
                     >
-                      <div className="h-1.5 w-full bg-gradient-to-r from-blue-600 to-indigo-600" />
+                      <div className="h-1.5 w-full bg-brand-700" />
                       <CardContent className="p-5 space-y-4">
                         <div className="flex items-start justify-between gap-2">
                           <div>
@@ -200,7 +200,7 @@ export default function StudentDashboard() {
                           </p>
                         )}
                         <Link href={`/student/examinations/${item.assessment.id}`} className="block">
-                          <Button className="w-full rounded-xl gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white">
+                          <Button className="w-full rounded-xl gap-2 bg-brand-700 text-white">
                             {inProgress ? 'Resume Examination' : 'Enter Examination'}
                             <ArrowRight className="h-4 w-4" />
                           </Button>
@@ -217,7 +217,7 @@ export default function StudentDashboard() {
           {upcoming.length > 0 && (
             <section className="space-y-4">
               <h2 className="text-xl font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                <Calendar className="h-5 w-5 text-blue-500" />
+                <Calendar className="h-5 w-5 text-brand-500" />
                 Upcoming Assessments
               </h2>
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -226,7 +226,7 @@ export default function StudentDashboard() {
                     <CardContent className="p-5 space-y-3">
                       <div className="flex items-start justify-between">
                         <h3 className="font-semibold text-slate-900 dark:text-white">{item.assessment.title}</h3>
-                        <Badge variant="outline" className="text-blue-600 border-blue-200 bg-blue-50">
+                        <Badge variant="outline" className="text-brand-600 border-brand-200 bg-brand-50">
                           Upcoming
                         </Badge>
                       </div>
@@ -274,7 +274,7 @@ export default function StudentDashboard() {
                               : 'Submitted • Results pending publication'}
                           </p>
                         </div>
-                        <Badge className={item.resultsPublished ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}>
+                        <Badge className={item.resultsPublished ? 'bg-emerald-100 text-emerald-700' : 'bg-brand-100 text-brand-700'}>
                           {item.resultsPublished ? 'Published' : 'Submitted'}
                         </Badge>
                       </div>

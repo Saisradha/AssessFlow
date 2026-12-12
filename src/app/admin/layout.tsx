@@ -10,7 +10,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col">
+    <div className="portal-shell min-h-screen bg-background flex flex-col">
       <PortalHeader
         portal="admin"
         userName={admin.name}
