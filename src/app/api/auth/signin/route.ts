@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     if (role === 'student') {
       const identifier = String(email).trim()
       // Students must log in strictly with their assigned roll number or email
-      const student = await prisma.student.findFirst({
+      const students = await prisma.student.findMany({
         where: {
           OR: [
             { rollNumber: { equals: identifier, mode: 'insensitive' } },
@@ -24,15 +24,37 @@ export async function POST(request: NextRequest) {
         },
       })
 
-      if (!student) {
+      if (students.length === 0) {
         return NextResponse.json({ error: 'Student not found' }, { status: 404 })
       }
 
-      // Try roll number first, then email as roll number
-      const result = await authenticateStudent(student.rollNumber, password)
+      const rawPassword = String(password)
+      const passwordCandidates =
+        rawPassword.trim() !== rawPassword ? [rawPassword, rawPassword.trim()] : [rawPassword]
 
-      if (result.error) {
-        return NextResponse.json({ error: result.error }, { status: 401 })
+      let student = students[0]
+      let result: { studentId: string | null; error?: string } = {
+        studentId: null,
+        error: 'Invalid credentials',
+      }
+
+      for (const candidate of students) {
+        for (const pw of passwordCandidates) {
+          const attempt = await authenticateStudent(candidate.rollNumber, pw, candidate.organizationId)
+          if (attempt.studentId) {
+            student = candidate
+            result = attempt
+            break
+          }
+          if (attempt.error === 'Account is disabled' && result.error !== 'Account is disabled') {
+            result = attempt
+          }
+        }
+        if (result.studentId) break
+      }
+
+      if (result.error || !result.studentId) {
+        return NextResponse.json({ error: result.error || 'Invalid credentials' }, { status: 401 })
       }
 
       const response = NextResponse.json({

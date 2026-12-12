@@ -6,14 +6,15 @@ import { verifyPassword } from '@/lib/auth'
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const { email, password } = body
+    const email = String(body.email ?? '').trim().toLowerCase()
+    const password = String(body.password ?? '')
 
     if (!email || !password) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
     }
 
-    const admin = await prisma.admin.findUnique({
-      where: { email },
+    const admin = await prisma.admin.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
     })
 
     if (!admin) {

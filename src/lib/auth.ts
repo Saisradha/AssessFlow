@@ -51,9 +51,10 @@ export async function authenticateStudent(
   password: string,
   organizationId?: string
 ): Promise<{ studentId: string | null; error?: string }> {
+  const cleanRoll = rollNumber.trim()
   const student = await prisma.student.findFirst({
     where: {
-      rollNumber,
+      rollNumber: { equals: cleanRoll, mode: 'insensitive' },
       ...(organizationId && { organizationId }),
     },
     include: { profile: true },

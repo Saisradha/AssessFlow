@@ -39,7 +39,13 @@ export async function PATCH(
     })
   }
 
-  if (typeof newPassword === 'string' && newPassword.trim().length >= 6) {
+  if (newPassword !== undefined) {
+    if (typeof newPassword !== 'string' || newPassword.trim().length < 6) {
+      return NextResponse.json(
+        { error: 'Password must be at least 6 characters' },
+        { status: 400 }
+      )
+    }
     const passwordHash = await hashPassword(newPassword.trim())
     await prisma.studentProfile.upsert({
       where: { studentId: id },

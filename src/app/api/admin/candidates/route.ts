@@ -75,7 +75,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'A student with this roll number already exists' }, { status: 409 })
     }
 
-    const rawPassword = password && String(password).length >= 6 ? String(password) : randomBytes(15).toString('base64url')
+    const trimmedPassword =
+      password !== undefined && password !== null ? String(password).trim() : ''
+    if (trimmedPassword.length > 0 && trimmedPassword.length < 6) {
+      return NextResponse.json(
+        { error: 'Password must be at least 6 characters' },
+        { status: 400 }
+      )
+    }
+    const rawPassword =
+      trimmedPassword.length >= 6 ? trimmedPassword : randomBytes(15).toString('base64url')
     const passwordHash = await hashPassword(rawPassword)
 
     const student = await prisma.student.create({
