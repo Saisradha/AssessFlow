@@ -2,7 +2,7 @@
 
 A comprehensive online examination platform for recruitment assessments, supporting aptitude tests, technical MCQs, and programming challenges with automated evaluation and real-time monitoring.
 
-## Features
+## Features :
 
 ### Administrator Portal
 - Create and manage assessments
