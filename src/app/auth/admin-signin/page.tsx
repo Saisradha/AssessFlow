@@ -1,7 +1,7 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -45,30 +45,12 @@ const schema = z
 
 type FormData = z.infer<typeof schema>
 
-function AdminSignInContent() {
+export default function AdminSignInPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const [googleConfigured, setGoogleConfigured] = useState<boolean | null>(null)
-  const [showGoogleGuide, setShowGoogleGuide] = useState(false)
-  const [origin, setOrigin] = useState('http://localhost:3001')
 
   const router = useRouter()
-  const searchParams = useSearchParams()
   const { toast } = useToast()
-
-  useEffect(() => {
-    setOrigin(window.location.origin)
-    fetch('/api/auth/google/status')
-      .then((r) => r.json())
-      .then((d) => setGoogleConfigured(Boolean(d.configured)))
-      .catch(() => setGoogleConfigured(false))
-  }, [])
-
-  useEffect(() => {
-    if (searchParams.get('googleError') === 'not_configured') {
-      setShowGoogleGuide(true)
-    }
-  }, [searchParams])
 
   const {
     register,
@@ -150,32 +132,7 @@ function AdminSignInContent() {
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-4">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              if (googleConfigured === false) {
-                setShowGoogleGuide(true)
-                return
-              }
-              window.location.href = '/api/auth/google?from=admin'
-            }}
-            className="w-full h-11 rounded-md gap-2 bg-white dark:bg-slate-800"
-          >
-            Continue with Google
-          </Button>
-
-          {showGoogleGuide && (
-            <div className="rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-1">
-              <p className="font-semibold">Add Google OAuth keys in .env:</p>
-              <pre className="bg-white/80 dark:bg-slate-900 rounded p-2 font-mono text-[11px] overflow-x-auto">
-                {`GOOGLE_CLIENT_ID="your-client-id"\nGOOGLE_CLIENT_SECRET="your-secret"`}
-              </pre>
-              <p>Redirect URI: <code className="font-mono">{`${origin}/api/auth/google/callback`}</code></p>
-            </div>
-          )}
-
+        <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {mode === 'signup' && (
               <div className="space-y-1.5">
@@ -258,13 +215,5 @@ function AdminSignInContent() {
         </CardFooter>
       </Card>
     </SignInLayout>
-  )
-}
-
-export default function AdminSignInPage() {
-  return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
-      <AdminSignInContent />
-    </Suspense>
   )
 }
