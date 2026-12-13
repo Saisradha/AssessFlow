@@ -1,8 +1,7 @@
 import Link from 'next/link'
-import Image from 'next/image'
 import { ArrowDown, ArrowUpRight, Braces, Fingerprint, Timer } from 'lucide-react'
 import { PublicHeader } from '@/components/layout/public-header'
-import { RotatingCollegeLogo } from '@/components/layout/rotating-college-logo'
+import { PaperStudy } from '@/components/layout/paper-study'
 import { Wordmark } from '@/components/layout/wordmark'
 
 const highlights = [
@@ -26,12 +25,7 @@ export default function HomePage() {
               <a href="#platform" className="text-link">Explore platform <ArrowDown size={15} /></a>
             </div>
           </div>
-          <div className="paper-study college-logo-study">
-            <div className="paper-shadow" aria-hidden="true" />
-            <Image src="/art/geethanjali-college.svg" alt="Geethanjali College of Engineering and Technology"
-              width={1132} height={714} priority unoptimized className="paper-sculpture college-logo-poster" />
-            <RotatingCollegeLogo />
-          </div>
+          <PaperStudy />
         </section>
         <section className="platform-section" id="platform" aria-labelledby="platform-title">
           <h2 id="platform-title">Inside the platform</h2>

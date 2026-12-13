@@ -93,9 +93,7 @@ export function createLogoRenderer(ctx: CanvasRenderingContext2D, meshes: Mesh[]
     depth.fill(-Infinity)
     const cy = Math.cos(yaw), sy = Math.sin(yaw)
     const cp = Math.cos(pitch), sp = Math.sin(pitch)
-    // Fit the complete lockup even when a visitor tilts the long wordmark vertically.
-    const verticalExtent = Math.abs(sy * sp) + .635 * Math.abs(cp) + .04 * Math.abs(sp * cy)
-    const scale = Math.min(image.width * .444, image.height * .405 / verticalExtent)
+    const scale = Math.min(image.width, image.height) * .405
     for (const { positions, indices, projected, color } of parts) {
       for (let i = 0; i < projected.length; i++) {
         const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2]

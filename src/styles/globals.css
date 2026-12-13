@@ -152,7 +152,7 @@
   .feature h3 { margin: 0 0 .25rem; }
   .feature p { max-width: none; }
   .signin-layout { display: block; padding-block: 2rem; max-width: 450px; }
-  .signin-intro .paper-study { display: none; }
+  .signin-intro .paper-study { height: 145px; width: 100%; margin-bottom: 1.25rem; }
   .signin-intro h1 { margin-bottom: 1.3rem; }
 }
 @media (max-width: 380px) {
@@ -166,14 +166,14 @@
 .paper-viewer canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; }
 .paper-viewer canvas:active { cursor: grabbing; }
 .paper-viewer canvas:focus-visible { outline-offset: -4px; }
-.landing-hero .college-logo-study {
+.college-logo-study {
   --studio-highlight: #ffffff;
   --studio-mid: #edf4fc;
   --studio-edge: #bdcfe5;
   background: radial-gradient(ellipse at 48% 60%, var(--studio-highlight) 0%, var(--studio-mid) 56%, var(--studio-edge) 100%);
   border-color: #bccde0;
 }
-.dark .landing-hero .college-logo-study {
+.dark .college-logo-study {
   --studio-highlight: #f1f6fc;
   --studio-mid: #d6e2f0;
   --studio-edge: #8399b7;
