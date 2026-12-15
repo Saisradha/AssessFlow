@@ -445,14 +445,6 @@ export default function StudentExaminationPage() {
   }
 
   const submitExam = async () => {
-    const untested = Object.entries(codeMap).find(([qid,entry]) => lastRun.current[qid]?.language !== entry.language || lastRun.current[qid]?.code !== entry.code)
-    if (untested) {
-      setCurrentIndex(exam!.assessment.questions.findIndex(q=>q.id===untested[0]))
-      setActiveSection('ALL')
-      setShowSubmitModal(false)
-      toast({title:'Run your edited code before submitting',description:'The editor is showing your unsaved solution.'})
-      return
-    }
     setSubmitting(true)
     try {
       // Flush any pending debounced text saves immediately
@@ -478,6 +470,12 @@ export default function StudentExaminationPage() {
   }
 
   const questions = exam?.assessment.questions || []
+  const hasUnrunCodeChanges = questions.some((question) => {
+    const draft = codeMap[question.id]
+    if (getSectionKey(question) !== 'CODING' || !draft) return false
+    const saved = lastRun.current[question.id]
+    return saved?.language !== draft.language || saved?.code !== draft.code
+  })
 
   const parseMulti = (text?: string | null): string[] => {
     if (!text) return []
@@ -612,7 +610,7 @@ export default function StudentExaminationPage() {
                 <ol className="list-decimal pl-5 space-y-1.5 leading-relaxed">
                   <li>Each candidate receives an individualized, randomized set of questions and shuffled options.</li>
                   <li>The countdown clock is server-synchronized. When the timer hits 00:00:00, your exam auto-submits.</li>
-                  <li>For coding problems, <strong>Run Sample Cases</strong> runs your code against test inputs in an isolated compiler environment. Only sample results are displayed. Run your final edit before submitting.</li>
+                  <li>For coding problems, <strong>Run Sample Cases</strong> runs your code against test inputs in an isolated compiler environment. Only sample results are displayed. Run the code you want graded. You can leave coding questions unanswered.</li>
                   <li>Scores and ranks remain confidential until published by the Examination Administrator.</li>
                   <li>Switching tabs or leaving the exam window is monitored and logged automatically.</li>
                 </ol>
@@ -755,6 +753,11 @@ export default function StudentExaminationPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              {hasUnrunCodeChanges && (
+                <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  You have code changes that haven’t been run. If you submit now, only previously saved code runs will be considered for grading. Coding questions with no saved run will stay unanswered.
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-2.5 text-xs">
                 <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900">
                   <p className="text-slate-500 dark:text-slate-400">Answered</p>
