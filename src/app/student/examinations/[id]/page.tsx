@@ -325,7 +325,7 @@ export default function StudentExaminationPage() {
       toast({
         variant: 'destructive',
         title: 'System Check Required',
-        description: 'Please allow Camera & Microphone access before starting.',
+        description: 'Allow camera and microphone access and make sure your face is visible before starting.',
       })
       return
     }
@@ -631,7 +631,7 @@ export default function StudentExaminationPage() {
                 ) : !isLive ? (
                   'Examination Not Live Yet'
                 ) : !systemReady ? (
-                  'Complete Camera & Microphone Check Above to Start'
+                  'Complete Camera, Face Visibility & Mic Check to Start'
                 ) : (
                   <>
                     <Play className="h-5 w-5" />

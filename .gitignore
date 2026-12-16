@@ -61,3 +61,5 @@ prisma/debug/
 
 # Misc
 .gitkeep
+# Runtime assets copied from the pinned npm dependency
+/public/proctor-vision/vision_wasm*

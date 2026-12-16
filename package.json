@@ -13,11 +13,14 @@
     "test:watch": "vitest",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx -r dotenv/config src/lib/db/seed.ts",
-    "db:reset": "prisma migrate reset --force"
+    "db:reset": "prisma migrate reset --force",
+    "predev": "node scripts/stage-proctor-vision.mjs",
+    "prebuild": "node scripts/stage-proctor-vision.mjs"
   },
   "dependencies": {
     "@faker-js/faker": "^10.6.0",
     "@hookform/resolvers": "^7.0.12",
+    "@mediapipe/tasks-vision": "0.10.32",
     "@prisma/client": "^5.19.0",
     "@radix-ui/react-dialog": "^1.1.10",
     "@radix-ui/react-dropdown-menu": "^2.0.6",

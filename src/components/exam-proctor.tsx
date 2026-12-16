@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/components/ui/use-toast'
+import { useCameraVisibility } from '@/components/use-camera-visibility'
+import { CAMERA_GUIDANCE, type CameraIssue } from '@/lib/camera-visibility'
 import {
   Camera,
   Mic,
@@ -36,6 +38,12 @@ export function PreExamSystemCheck({ onReadyChange }: PreExamSystemCheckProps) {
   const [micOk, setMicOk] = useState(false)
   const [micLevel, setMicLevel] = useState(0)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const visibility = useCameraVisibility(videoRef, cameraOk)
+
+  useEffect(() => {
+    const ready = cameraOk && micOk && !checking && (visibility === 'clear' || visibility === 'limited')
+    onReadyChange(ready, ready ? streamRef.current : null)
+  }, [cameraOk, micOk, checking, visibility, onReadyChange])
 
   useEffect(() => {
     const supported =
@@ -65,6 +73,9 @@ export function PreExamSystemCheck({ onReadyChange }: PreExamSystemCheckProps) {
 
   const runSystemCheck = useCallback(async () => {
     setChecking(true)
+    setCameraOk(false)
+    setMicOk(false)
+    onReadyChange(false, null)
     setErrorMsg(null)
     stopPreview()
     if (streamRef.current) {
@@ -74,7 +85,7 @@ export function PreExamSystemCheck({ onReadyChange }: PreExamSystemCheckProps) {
 
     try {
       const media = await navigator.mediaDevices.getUserMedia({
-        video: { width: 320, height: 240, facingMode: 'user' },
+        video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: { ideal: 'user' } },
         audio: { echoCancellation: true, noiseSuppression: true },
       })
 
@@ -128,7 +139,6 @@ export function PreExamSystemCheck({ onReadyChange }: PreExamSystemCheckProps) {
 
       setCameraOk(true)
       setMicOk(true)
-      onReadyChange(true, media)
     } catch (err) {
       setCameraOk(false)
       setMicOk(false)
@@ -247,6 +257,11 @@ export function PreExamSystemCheck({ onReadyChange }: PreExamSystemCheckProps) {
               style={{ width: `${micOk ? Math.max(4, micLevel) : 0}%` }}
             />
           </div>
+          {cameraOk && (
+            <p role="status" className={visibility === 'clear' ? 'text-xs text-emerald-700 dark:text-emerald-400' : 'text-xs text-amber-800 dark:text-amber-300'}>
+              {CAMERA_GUIDANCE[visibility]}
+            </p>
+          )}
           {errorMsg && (
             <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1.5">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -304,9 +319,7 @@ export function ExamProctor({
                 ? 'DevTools shortcut pressed'
                 : eventType === 'COPY_PASTE'
                   ? 'Copy/Paste blocked'
-                  : metadata.startsWith('data:image/')
-                    ? 'Camera covered or dark'
-                    : metadata
+                  : metadata
 
       setLastFlag({ severity, text: label })
       setFlagCount((c) => {
@@ -342,8 +355,16 @@ export function ExamProctor({
     [examId, onFlagCountChange, toast]
   )
 
+  const reportCameraIssue = useCallback((issue: CameraIssue) => {
+    void recordFlag('SUSPICIOUS_ACTIVITY', CAMERA_GUIDANCE[issue], 'RED')
+  }, [recordFlag])
+  const visibility = useCameraVisibility(videoRef, cameraOk, reportCameraIssue)
+
   const attachMediaStream = useCallback(
     async (media: MediaStream) => {
+      if (streamRef.current && streamRef.current !== media) {
+        streamRef.current.getTracks().forEach((t) => t.stop())
+      }
       streamRef.current = media
       const vTrack = media.getVideoTracks()[0]
       const aTrack = media.getAudioTracks()[0]
@@ -369,6 +390,9 @@ export function ExamProctor({
           setCameraOk(false)
           void recordFlag('SUSPICIOUS_ACTIVITY', 'Camera muted during exam', 'RED')
         }
+        vTrack.onunmute = () => {
+          if (mountedRef.current) setCameraOk(true)
+        }
       }
 
       if (aTrack) {
@@ -382,6 +406,9 @@ export function ExamProctor({
           if (!mountedRef.current) return
           setMicOk(false)
           void recordFlag('SUSPICIOUS_ACTIVITY', 'Microphone muted during exam', 'RED')
+        }
+        aTrack.onunmute = () => {
+          if (mountedRef.current) setMicOk(true)
         }
       }
     },
@@ -400,7 +427,7 @@ export function ExamProctor({
       }
 
       const media = await navigator.mediaDevices.getUserMedia({
-        video: { width: 320, height: 240, facingMode: 'user' },
+        video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: { ideal: 'user' } },
         audio: { echoCancellation: true, noiseSuppression: true },
       })
       if (!mountedRef.current) {
@@ -428,9 +455,9 @@ export function ExamProctor({
     }
   }, [ensureCameraAndMic])
 
-  // Continuous camera dark-frame + microphone audio monitoring
+  // Continuous microphone audio monitoring
   useEffect(() => {
-    if (!cameraOk && !micOk) return
+    if (!micOk) return
 
     let analyser: AnalyserNode | null = null
     let audioData: Uint8Array<ArrayBuffer> | null = null
@@ -453,8 +480,6 @@ export function ExamProctor({
       }
     }
 
-    let darkFrames = 0
-    let darkReported = false
     let loudSamples = 0
 
     const audioTimer = setInterval(() => {
@@ -481,37 +506,13 @@ export function ExamProctor({
       }
     }, 1000)
 
-    const videoTimer = setInterval(() => {
-      const element = videoRef.current
-      if (!element || !streamRef.current || element.readyState < 2 || document.hidden) return
-      const frame = document.createElement('canvas')
-      frame.width = 240
-      frame.height = 180
-      const ctx = frame.getContext('2d', { willReadFrequently: true })
-      if (!ctx) return
-      ctx.drawImage(element, 0, 0, 240, 180)
-      const pixels = ctx.getImageData(0, 0, 240, 180).data
-      let total = 0
-      for (let i = 0; i < pixels.length; i += 16) {
-        total += (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3
-      }
-      const dark = total / (pixels.length / 16) < 12
-      darkFrames = dark ? darkFrames + 1 : 0
-      if (!dark) darkReported = false
-      if (darkFrames >= 2 && !darkReported) {
-        darkReported = true
-        void recordFlag('SUSPICIOUS_ACTIVITY', frame.toDataURL('image/jpeg', 0.55), 'RED')
-      }
-    }, 2500)
-
     return () => {
       clearInterval(audioTimer)
-      clearInterval(videoTimer)
       if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
         audioCtxRef.current.close().catch(() => {})
       }
     }
-  }, [cameraOk, micOk, recordFlag])
+  }, [micOk, recordFlag])
 
   // Fullscreen, Tab Switch, Window Blur, DevTools Shortcuts, Copy/Paste listeners
   useEffect(() => {
@@ -673,6 +674,12 @@ export function ExamProctor({
           {micOk ? `${micLevel}%` : 'Off'}
         </span>
       </div>
+
+      {cameraOk && visibility !== 'clear' && visibility !== 'checking' && (
+        <span role="status" className="max-w-64 rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+          {CAMERA_GUIDANCE[visibility]}
+        </span>
+      )}
 
       {/* Prominent Visible Flags Badge */}
       <Badge
